@@ -129,18 +129,17 @@ def file_fields():
         "bitrix": response.json()
     })
 
-@app.route("/deal-timeline/<int:deal_id>", methods=["GET"])
-def deal_timeline(deal_id):
-    url = BITRIX_WEBHOOK_URL + "crm.timeline.item.list"
+@app.route("/deal-comments/<int:deal_id>", methods=["GET"])
+def deal_comments(deal_id):
+    url = BITRIX_WEBHOOK_URL + "crm.timeline.comment.list"
 
     response = requests.post(
         url,
         json={
             "filter": {
                 "ENTITY_ID": deal_id,
-                "ENTITY_TYPE": 2
-            },
-            "select": ["*"]
+                "ENTITY_TYPE": "deal"
+            }
         }
     )
 
