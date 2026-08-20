@@ -129,6 +129,23 @@ def file_fields():
         "bitrix": response.json()
     })
 
+@app.route("/deal-history/<int:deal_id>", methods=["GET"])
+def deal_history(deal_id):
+    url = BITRIX_WEBHOOK_URL + "crm.timeline.item.list"
+
+    response = requests.post(
+        url,
+        json={
+            "entityTypeId": 2,
+            "entityId": deal_id
+        }
+    )
+
+    return jsonify({
+        "http_status": response.status_code,
+        "bitrix": response.json()
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
