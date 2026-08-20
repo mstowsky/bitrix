@@ -1,4 +1,5 @@
-from flask import Flask, request, jsonify, os
+from flask import Flask, request, jsonify
+import os
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 app = Flask(__name__)
