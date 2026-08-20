@@ -6,7 +6,7 @@ app = Flask(__name__)
 def test():
     data = request.get_json(silent=True)
 
-    print("Получен запрос от Битрикс24:")
+    print("Got a request from Bitrix24:")
     print(data)
 
     return jsonify({
