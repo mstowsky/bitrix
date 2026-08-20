@@ -177,6 +177,31 @@ def search_pdf():
         "bitrix": response.json()
     })
 
+@app.route("/crm-storages", methods=["GET"])
+def crm_storages():
+    url = BITRIX_WEBHOOK_URL + "disk.storage.getlist"
+
+    response = requests.post(url, json={})
+    data = response.json()
+
+    storages = data.get("result", [])
+
+    crm = []
+
+    for storage in storages:
+        entity_type = str(storage.get("ENTITY_TYPE", "")).lower()
+        entity_id = str(storage.get("ENTITY_ID", "")).lower()
+        name = str(storage.get("NAME", "")).lower()
+
+        if "crm" in entity_type or "crm" in entity_id or "crm" in name:
+            crm.append(storage)
+
+    return jsonify({
+        "http_status": response.status_code,
+        "crm_storages": crm,
+        "total_found": len(crm)
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
