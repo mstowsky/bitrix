@@ -96,6 +96,20 @@ def deal_test(deal_id):
         "bitrix": response.json()
     })
 
+@app.route("/deal-fields", methods=["GET"])
+def deal_fields():
+    url = BITRIX_WEBHOOK_URL + "crm.deal.userfield.list"
+
+    response = requests.post(
+        url,
+        json={}
+    )
+
+    return jsonify({
+        "http_status": response.status_code,
+        "bitrix": response.json()
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
