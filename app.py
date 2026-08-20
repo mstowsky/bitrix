@@ -110,6 +110,25 @@ def deal_fields():
         "bitrix": response.json()
     })
 
+@app.route("/file-fields", methods=["GET"])
+def file_fields():
+    url = BITRIX_WEBHOOK_URL + "crm.deal.userfield.list"
+
+    response = requests.post(
+        url,
+        json={
+            "filter": {
+                "USER_TYPE_ID": "file"
+            },
+            "lang": "ru"
+        }
+    )
+
+    return jsonify({
+        "http_status": response.status_code,
+        "bitrix": response.json()
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
