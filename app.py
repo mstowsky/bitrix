@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify
-import os
+import os, datetime
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 app = Flask(__name__)
@@ -13,7 +13,7 @@ def test():
 
     return jsonify({
         "status": "OK",
-        "message": "Answer is OK",
+        "message": "Answer is OK + " + datetime.now().strftime("%d.%m.%Y %H:%M:%S"),
         "received": data
     })
 
