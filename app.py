@@ -202,6 +202,33 @@ def crm_storages():
         "total_found": len(crm)
     })
 
+@app.route("/storage-pdfs/<int:storage_id>", methods=["GET"])
+def storage_pdfs(storage_id):
+    url = BITRIX_WEBHOOK_URL + "disk.storage.getchildren"
+
+    response = requests.post(
+        url,
+        json={
+            "id": storage_id
+        }
+    )
+
+    data = response.json()
+
+    pdf_files = []
+
+    for item in data.get("result", []):
+        name = str(item.get("NAME", ""))
+
+        if name.lower().endswith(".pdf"):
+            pdf_files.append(item)
+
+    return jsonify({
+        "http_status": response.status_code,
+        "pdf_count": len(pdf_files),
+        "pdf_files": pdf_files
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
