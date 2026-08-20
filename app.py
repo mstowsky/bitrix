@@ -2,6 +2,7 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 
+
 @app.route("/test", methods=["POST", "GET"])
 def test():
     data = request.get_json(silent=True)
@@ -11,13 +12,48 @@ def test():
 
     return jsonify({
         "status": "OK",
-        "message": "Status OK",
+        "message": "Answer is OK",
         "received": data
     })
 
+
+@app.route("/calculate", methods=["POST"])
+def calculate():
+    data = request.get_json(silent=True)
+
+    print("Calculation request:")
+    print(data)
+
+    try:
+        original_price = float(data["original_price"])
+        weight = float(data["weight"])
+        dist = float(data["dist"])
+        weightk = float(data["weightk"])
+        distk = float(data["distk"])
+        margin = float(data["margin"])
+
+        final_price = (
+            original_price
+            + weight * weightk
+            + dist * distk
+        ) * (1 + margin / 100)
+
+        return jsonify({
+            "status": "OK",
+            "final_price": round(final_price, 2)
+        })
+
+    except (KeyError, TypeError, ValueError) as e:
+        return jsonify({
+            "status": "ERROR",
+            "message": f"There is an error in source data: {str(e)}"
+        }), 400
+
+
 @app.route("/", methods=["GET"])
 def index():
-    return "Bitrix24 connection test: OK"
+    return "Bitrix24 logistics calculator: OK"
+
 
 if __name__ == "__main__":
     import os
