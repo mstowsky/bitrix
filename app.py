@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify
-import os
+import os, requests
 from datetime import datetime, timedelta
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
@@ -57,6 +57,30 @@ def calculate():
             "message": f"Ошибка входных данных: {str(e)}"
         }), 400
 
+@app.route("/bitrix-test", methods=["GET"])
+def bitrix_test():
+    try:
+        response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.deal.fields.json",
+            timeout=10
+        )
+
+        print("Bitrix response status:", response.status_code)
+        print("Bitrix response:")
+        print(response.text)
+
+        return {
+            "http_status": response.status_code,
+            "bitrix_response": response.json()
+        }
+
+    except Exception as e:
+        print("Bitrix connection error:", str(e))
+
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }, 500
 
 @app.route("/", methods=["GET"])
 def index():
