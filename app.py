@@ -25,6 +25,7 @@ def calculate():
     print(data)
 
     try:
+        original_price = float(data["original_price"])
         weight = float(data["weight"])
         dist = float(data["dist"])
         weightk = float(data["weightk"])
@@ -32,7 +33,8 @@ def calculate():
         margin = float(data["margin"])
 
         final_price = (
-            weight * weightk
+            original_price
+            + weight * weightk
             + dist * distk
         ) * (1 + margin / 100)
 
