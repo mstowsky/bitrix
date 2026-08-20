@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 app = Flask(__name__)
@@ -14,7 +14,7 @@ def test():
 
     return jsonify({
         "status": "OK",
-        "message": "Answer is OK + " + datetime.now().strftime("%d.%m.%Y %H:%M:%S"),
+        "message": "Answer is OK + " + (datetime.now() + timedelta(hours=4)).strftime("%d.%m.%Y %H:%M:%S"),
         "received": data
     })
 
