@@ -11,7 +11,7 @@ def test():
 
     return jsonify({
         "status": "OK",
-        "message": "Ответ ОК",
+        "message": "Status OK",
         "received": data
     })
 
