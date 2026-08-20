@@ -25,7 +25,6 @@ def calculate():
     print(data)
 
     try:
-        original_price = float(data["original_price"])
         weight = float(data["weight"])
         dist = float(data["dist"])
         weightk = float(data["weightk"])
@@ -33,10 +32,12 @@ def calculate():
         margin = float(data["margin"])
 
         final_price = (
-            original_price
-            + weight * weightk
+            weight * weightk
             + dist * distk
         ) * (1 + margin / 100)
+
+        print("Calculated final_price:")
+        print(final_price)
 
         return jsonify({
             "status": "OK",
@@ -44,9 +45,12 @@ def calculate():
         })
 
     except (KeyError, TypeError, ValueError) as e:
+        print("Calculation error:")
+        print(str(e))
+
         return jsonify({
             "status": "ERROR",
-            "message": f"There is an error in source data: {str(e)}"
+            "message": f"Ошибка входных данных: {str(e)}"
         }), 400
 
 
