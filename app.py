@@ -159,6 +159,24 @@ def disk_storages():
         "bitrix": response.json()
     })
 
+@app.route("/search-pdf", methods=["GET"])
+def search_pdf():
+    url = BITRIX_WEBHOOK_URL + "disk.search"
+
+    response = requests.post(
+        url,
+        json={
+            "filter": {
+                "NAME": "%.pdf"
+            }
+        }
+    )
+
+    return jsonify({
+        "http_status": response.status_code,
+        "bitrix": response.json()
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
