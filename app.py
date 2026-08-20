@@ -148,6 +148,17 @@ def deal_comments(deal_id):
         "bitrix": response.json()
     })
 
+@app.route("/disk-storages", methods=["GET"])
+def disk_storages():
+    url = BITRIX_WEBHOOK_URL + "disk.storage.getlist"
+
+    response = requests.post(url, json={})
+
+    return jsonify({
+        "http_status": response.status_code,
+        "bitrix": response.json()
+    })
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
