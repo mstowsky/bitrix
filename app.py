@@ -57,16 +57,27 @@ def calculate():
             "message": f"Ошибка входных данных: {str(e)}"
         }), 400
 
-@app.route("/bitrix-test", methods=["GET"])
-def bitrix_test():
+@app.route("/products-test", methods=["GET"])
+def products_test():
+    deal_id = request.args.get("deal_id")
+
+    if not deal_id:
+        return {
+            "status": "ERROR",
+            "message": "Не указан deal_id"
+        }, 400
+
     try:
         response = requests.get(
-            BITRIX_WEBHOOK_URL + "crm.deal.fields.json",
+            BITRIX_WEBHOOK_URL + "crm.deal.productrows.get.json",
+            params={
+                "id": deal_id
+            },
             timeout=10
         )
 
-        print("Bitrix response status:", response.status_code)
-        print("Bitrix response:")
+        print("Bitrix product rows status:", response.status_code)
+        print("Bitrix product rows response:")
         print(response.text)
 
         return {
@@ -75,159 +86,12 @@ def bitrix_test():
         }
 
     except Exception as e:
-        print("Bitrix connection error:", str(e))
+        print("Product rows error:", str(e))
 
         return {
             "status": "ERROR",
             "message": str(e)
         }, 500
-
-@app.route("/deal-test/<int:deal_id>", methods=["GET"])
-def deal_test(deal_id):
-    url = BITRIX_WEBHOOK_URL + "crm.deal.get"
-
-    response = requests.post(
-        url,
-        json={"id": deal_id}
-    )
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/deal-fields", methods=["GET"])
-def deal_fields():
-    url = BITRIX_WEBHOOK_URL + "crm.deal.userfield.list"
-
-    response = requests.post(
-        url,
-        json={}
-    )
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/file-fields", methods=["GET"])
-def file_fields():
-    url = BITRIX_WEBHOOK_URL + "crm.deal.userfield.list"
-
-    response = requests.post(
-        url,
-        json={
-            "filter": {
-                "USER_TYPE_ID": "file"
-            },
-            "lang": "ru"
-        }
-    )
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/deal-comments/<int:deal_id>", methods=["GET"])
-def deal_comments(deal_id):
-    url = BITRIX_WEBHOOK_URL + "crm.timeline.comment.list"
-
-    response = requests.post(
-        url,
-        json={
-            "filter": {
-                "ENTITY_ID": deal_id,
-                "ENTITY_TYPE": "deal"
-            }
-        }
-    )
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/disk-storages", methods=["GET"])
-def disk_storages():
-    url = BITRIX_WEBHOOK_URL + "disk.storage.getlist"
-
-    response = requests.post(url, json={})
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/search-pdf", methods=["GET"])
-def search_pdf():
-    url = BITRIX_WEBHOOK_URL + "disk.search"
-
-    response = requests.post(
-        url,
-        json={
-            "filter": {
-                "NAME": "%.pdf"
-            }
-        }
-    )
-
-    return jsonify({
-        "http_status": response.status_code,
-        "bitrix": response.json()
-    })
-
-@app.route("/crm-storages", methods=["GET"])
-def crm_storages():
-    url = BITRIX_WEBHOOK_URL + "disk.storage.getlist"
-
-    response = requests.post(url, json={})
-    data = response.json()
-
-    storages = data.get("result", [])
-
-    crm = []
-
-    for storage in storages:
-        entity_type = str(storage.get("ENTITY_TYPE", "")).lower()
-        entity_id = str(storage.get("ENTITY_ID", "")).lower()
-        name = str(storage.get("NAME", "")).lower()
-
-        if "crm" in entity_type or "crm" in entity_id or "crm" in name:
-            crm.append(storage)
-
-    return jsonify({
-        "http_status": response.status_code,
-        "crm_storages": crm,
-        "total_found": len(crm)
-    })
-
-@app.route("/storage-pdfs/<int:storage_id>", methods=["GET"])
-def storage_pdfs(storage_id):
-    url = BITRIX_WEBHOOK_URL + "disk.storage.getchildren"
-
-    response = requests.post(
-        url,
-        json={
-            "id": storage_id
-        }
-    )
-
-    data = response.json()
-
-    pdf_files = []
-
-    for item in data.get("result", []):
-        name = str(item.get("NAME", ""))
-
-        if name.lower().endswith(".pdf"):
-            pdf_files.append(item)
-
-    return jsonify({
-        "http_status": response.status_code,
-        "pdf_count": len(pdf_files),
-        "pdf_files": pdf_files
-    })
 
 @app.route("/", methods=["GET"])
 def index():
