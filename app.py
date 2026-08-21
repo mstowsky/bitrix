@@ -406,6 +406,205 @@ def product_price_update_test():
             "message": str(e)
         }, 500
 
+@app.route("/products-calculate-update-test", methods=["GET"])
+def products_calculate_update_test():
+
+    deal_id = request.args.get("deal_id")
+
+    if not deal_id:
+        return {
+            "status": "ERROR",
+            "message": "Не указан deal_id"
+        }, 400
+
+    try:
+        # ---------------------------------------------------------
+        # 1. Получаем данные сделки
+        # ---------------------------------------------------------
+
+        deal_response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.deal.get.json",
+            params={
+                "id": deal_id
+            },
+            timeout=10
+        )
+
+        deal_data = deal_response.json()
+
+        if "error" in deal_data:
+            return {
+                "status": "ERROR",
+                "message": deal_data.get(
+                    "error_description",
+                    deal_data.get("error")
+                )
+            }, 400
+
+        deal = deal_data.get("result")
+
+        if not deal:
+            return {
+                "status": "ERROR",
+                "message": "Сделка не найдена"
+            }, 404
+
+        # ---------------------------------------------------------
+        # 2. Получаем параметры логистики
+        # ---------------------------------------------------------
+
+        weight = float(deal.get("UF_CRM_1787204740") or 0)
+        dist = float(deal.get("UF_CRM_1787204775") or 0)
+        weightk = float(deal.get("UF_CRM_1787204810") or 0)
+        distk = float(deal.get("UF_CRM_1787204829") or 0)
+        margin = float(deal.get("UF_CRM_1787204885") or 0)
+
+        print("Logistics parameters:")
+        print("weight =", weight)
+        print("dist =", dist)
+        print("weightk =", weightk)
+        print("distk =", distk)
+        print("margin =", margin)
+
+        # ---------------------------------------------------------
+        # 3. Получаем все товарные позиции
+        # ---------------------------------------------------------
+
+        products_response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.deal.productrows.get.json",
+            params={
+                "id": deal_id
+            },
+            timeout=10
+        )
+
+        products_data = products_response.json()
+
+        if "error" in products_data:
+            return {
+                "status": "ERROR",
+                "message": products_data.get(
+                    "error_description",
+                    products_data.get("error")
+                )
+            }, 400
+
+        products = products_data.get("result", [])
+
+        if not products:
+            return {
+                "status": "ERROR",
+                "message": "В сделке нет товарных позиций"
+            }, 400
+
+        # ---------------------------------------------------------
+        # 4. Обрабатываем каждый товар
+        # ---------------------------------------------------------
+
+        results = []
+
+        for product in products:
+
+            row_id = product.get("ID")
+            product_name = product.get("PRODUCT_NAME")
+
+            original_price = float(product.get("PRICE") or 0)
+
+            # Формула
+            final_price = (
+                original_price
+                + weight * weightk
+                + dist * distk
+            ) * (1 + margin / 100)
+
+            final_price = round(final_price, 2)
+
+            print("----------------------------------------")
+            print("Product:", product_name)
+            print("Row ID:", row_id)
+            print("Original price:", original_price)
+            print("Final price:", final_price)
+
+            # -----------------------------------------------------
+            # 5. Изменяем только PRICE этой товарной позиции
+            # -----------------------------------------------------
+
+            update_response = requests.post(
+                BITRIX_WEBHOOK_URL + "crm.item.productrow.update.json",
+                json={
+                    "id": int(row_id),
+                    "fields": {
+                        "price": final_price
+                    }
+                },
+                timeout=10
+            )
+
+            update_data = update_response.json()
+
+            print("Update response:")
+            print(update_response.text)
+
+            if "error" in update_data:
+                results.append({
+                    "row_id": row_id,
+                    "product_name": product_name,
+                    "original_price": round(original_price, 2),
+                    "final_price": final_price,
+                    "status": "ERROR",
+                    "error": update_data.get(
+                        "error_description",
+                        update_data.get("error")
+                    )
+                })
+
+                continue
+
+            results.append({
+                "row_id": row_id,
+                "product_name": product_name,
+                "original_price": round(original_price, 2),
+                "final_price": final_price,
+                "status": "OK"
+            })
+
+        # ---------------------------------------------------------
+        # 6. Возвращаем результат
+        # ---------------------------------------------------------
+
+        return {
+            "status": "OK",
+            "deal_id": deal_id,
+            "logistics": {
+                "weight": weight,
+                "dist": dist,
+                "weightk": weightk,
+                "distk": distk,
+                "margin": margin
+            },
+            "products": results
+        }
+
+    except (TypeError, ValueError) as e:
+
+        print("Calculation error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": f"Ошибка обработки данных: {str(e)}"
+        }, 400
+
+    except Exception as e:
+
+        print("Unexpected error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }, 500
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
