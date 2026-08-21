@@ -59,6 +59,7 @@ def calculate():
 
 @app.route("/products-test", methods=["GET"])
 def products_test():
+
     deal_id = request.args.get("deal_id")
 
     if not deal_id:
@@ -80,9 +81,23 @@ def products_test():
         print("Bitrix product rows response:")
         print(response.text)
 
+        bitrix_data = response.json()
+
+        products = []
+
+        for row in bitrix_data.get("result", []):
+            products.append({
+                "row_id": row.get("ID"),
+                "product_id": row.get("PRODUCT_ID"),
+                "product_name": row.get("PRODUCT_NAME"),
+                "price": row.get("PRICE"),
+                "quantity": row.get("QUANTITY")
+            })
+
         return {
             "http_status": response.status_code,
-            "bitrix_response": response.json()
+            "deal_id": deal_id,
+            "products": products
         }
 
     except Exception as e:
