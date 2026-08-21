@@ -272,6 +272,134 @@ def products_calculate_test():
 def index():
     return "Bitrix24 logistics calculator: OK"
 
+@app.route("/product-price-update-test", methods=["GET"])
+def product_price_update_test():
+
+    deal_id = request.args.get("deal_id")
+    row_id = request.args.get("row_id")
+
+    if not deal_id:
+        return {
+            "status": "ERROR",
+            "message": "Не указан deal_id"
+        }, 400
+
+    if not row_id:
+        return {
+            "status": "ERROR",
+            "message": "Не указан row_id"
+        }, 400
+
+    try:
+        # ---------------------------------------------------------
+        # 1. Получаем товарные позиции сделки
+        # ---------------------------------------------------------
+
+        products_response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.deal.productrows.get.json",
+            params={
+                "id": deal_id
+            },
+            timeout=10
+        )
+
+        products_data = products_response.json()
+
+        if "error" in products_data:
+            return {
+                "status": "ERROR",
+                "message": products_data.get(
+                    "error_description",
+                    products_data.get("error")
+                )
+            }, 400
+
+        products = products_data.get("result", [])
+
+        # ---------------------------------------------------------
+        # 2. Ищем нужную товарную позицию
+        # ---------------------------------------------------------
+
+        product = None
+
+        for row in products:
+            if str(row.get("ID")) == str(row_id):
+                product = row
+                break
+
+        if not product:
+            return {
+                "status": "ERROR",
+                "message": f"Товарная позиция {row_id} не найдена в сделке {deal_id}"
+            }, 404
+
+        product_name = product.get("PRODUCT_NAME")
+        old_price = float(product.get("PRICE") or 0)
+
+        # ---------------------------------------------------------
+        # 3. ВАЖНО:
+        # Пока просто устанавливаем тестовую цену.
+        # ---------------------------------------------------------
+
+        new_price = old_price + 1
+
+        # ---------------------------------------------------------
+        # 4. Изменяем цену товарной позиции
+        # ---------------------------------------------------------
+
+        update_response = requests.post(
+            BITRIX_WEBHOOK_URL + "crm.deal.productrows.set.json",
+            json={
+                "id": deal_id,
+                "rows": [
+                    {
+                        "ID": row_id,
+                        "PRICE": new_price
+                    }
+                ]
+            },
+            timeout=10
+        )
+
+        print("Bitrix update status:", update_response.status_code)
+        print("Bitrix update response:")
+        print(update_response.text)
+
+        update_data = update_response.json()
+
+        if "error" in update_data:
+            return {
+                "status": "ERROR",
+                "message": update_data.get(
+                    "error_description",
+                    update_data.get("error")
+                ),
+                "bitrix_response": update_data
+            }, 400
+
+        # ---------------------------------------------------------
+        # 5. Возвращаем результат
+        # ---------------------------------------------------------
+
+        return {
+            "status": "OK",
+            "deal_id": deal_id,
+            "row_id": row_id,
+            "product_name": product_name,
+            "old_price": old_price,
+            "new_price": new_price,
+            "bitrix_response": update_data
+        }
+
+    except Exception as e:
+
+        print("Price update error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }, 500
 
 if __name__ == "__main__":
     import os
