@@ -968,7 +968,7 @@ def calculate_deal():
         print("margin =", margin)
 
         # =====================================================
-        # 7. Здесь будем хранить подготовленные товары
+        # 7. Здесь храним подготовленные товары
         # =====================================================
 
         calculated_products = []
@@ -1275,40 +1275,6 @@ def calculate_deal():
             row_id = product["row_id"]
             final_price = product["final_price"]
 
-            # =================================================
-            # ТЕСТ ROLLBACK
-            #
-            # Временно вызываем ошибку для product_id = 17.
-            #
-            # ПОСЛЕ УСПЕШНОГО ТЕСТА ROLLBACK
-            # ЭТОТ БЛОК НУЖНО УДАЛИТЬ.
-            # =================================================
-
-            if product["product_id"] == 17:
-
-                print("========================================")
-                print("TEST ERROR: искусственная ошибка")
-                print(
-                    "Product ID:",
-                    product["product_id"]
-                )
-                print(
-                    "Product name:",
-                    product["product_name"]
-                )
-                print("========================================")
-
-                update_error = {
-                    "type": "test",
-                    "message": (
-                        "Искусственная ошибка "
-                        "для проверки rollback"
-                    ),
-                    "product": product
-                }
-
-                break
-
             print("----------------------------------------")
             print("Updating product:")
             print("Product:", product["product_name"])
@@ -1383,132 +1349,74 @@ def calculate_deal():
                 break
 
             # =================================================
-            # Получаем реально записанную товарную позицию
+            # Проверяем, что цена действительно изменилась
             # =================================================
-
-            product_row = (
-                update_data
-                .get("result", {})
-                .get("productRow")
-            )
-
-            if not product_row:
-
-                print("UPDATE ERROR:")
-                print(
-                    "Битрикс24 не вернул "
-                    "данные обновлённой товарной позиции"
-                )
-
-                update_error = {
-                    "type": "response",
-                    "message": (
-                        "Битрикс24 не вернул "
-                        "данные обновлённой товарной позиции"
-                    ),
-                    "product": product
-                }
-
-                break
-
-            # =================================================
-            # Получаем фактическую цену
-            # =================================================
-
-            actual_price = product_row.get("price")
-
-            if actual_price is None:
-
-                print("UPDATE ERROR:")
-                print(
-                    "Битрикс24 не вернул "
-                    "фактическую цену"
-                )
-
-                update_error = {
-                    "type": "response",
-                    "message": (
-                        "Битрикс24 не вернул "
-                        "фактическую цену товара"
-                    ),
-                    "product": product
-                }
-
-                break
 
             try:
 
-                actual_price = float(actual_price)
-
-            except (TypeError, ValueError):
-
-                print("UPDATE ERROR:")
-                print(
-                    "Некорректная фактическая цена:"
+                actual_price = float(
+                    update_data["result"]["productRow"]["price"]
                 )
-                print(actual_price)
+
+            except (KeyError, TypeError, ValueError) as e:
+
+                print("========================================")
+                print("UPDATE VERIFICATION ERROR")
+                print("Не удалось получить фактическую цену")
+                print("Product:", product["product_name"])
+                print("Row ID:", row_id)
+                print("Error:", str(e))
+                print("========================================")
 
                 update_error = {
-                    "type": "response",
+                    "type": "verification",
                     "message": (
-                        "Битрикс24 вернул "
-                        "некорректную фактическую цену"
+                        "Не удалось получить "
+                        "фактическую цену после обновления"
                     ),
                     "product": product
                 }
 
                 break
 
-            # =================================================
-            # Сравниваем ожидаемую и фактическую цену
-            # =================================================
-
-            expected_price = float(final_price)
-
-            print("Expected price:", expected_price)
+            print("Expected price:", final_price)
             print("Actual price:", actual_price)
 
-            if round(actual_price, 2) != round(
-                expected_price,
-                2
-            ):
+            if round(actual_price, 2) != round(final_price, 2):
 
                 print("========================================")
-                print("UPDATE ERROR")
-                print(
-                    "Цена после обновления "
-                    "не совпадает"
-                )
-                print("Expected:", expected_price)
+                print("UPDATE VERIFICATION ERROR")
+                print("Цена после обновления не совпадает")
+                print("Expected:", final_price)
                 print("Actual:", actual_price)
                 print("========================================")
 
                 update_error = {
-                    "type": "price_mismatch",
+                    "type": "verification",
                     "message": (
-                        "Цена после обновления "
+                        "Фактическая цена после обновления "
                         "не совпадает с ожидаемой"
                     ),
                     "product": product,
-                    "expected_price": expected_price,
+                    "expected_price": final_price,
                     "actual_price": actual_price
                 }
 
                 break
 
+            print("Price verification: OK")
+
             # =================================================
             # Обновление успешно
             # =================================================
 
-            print("Price verification: OK")
             print("Update: OK")
 
             updated_products.append(product)
 
             update_results.append({
                 **product,
-                "status": "OK",
-                "updated_price": actual_price
+                "status": "OK"
             })
 
         # =====================================================
@@ -1533,7 +1441,7 @@ def calculate_deal():
                     "margin": margin
                 },
                 "products": update_results
-            }
+            }, 200
 
         # =====================================================
         # ОШИБКА ОБНОВЛЕНИЯ
@@ -1550,6 +1458,8 @@ def calculate_deal():
 
         # Откатываем только те товары,
         # которые были успешно обновлены.
+        #
+        # reversed() — в обратном порядке.
 
         for product in reversed(updated_products):
 
@@ -1581,6 +1491,10 @@ def calculate_deal():
                 print("Rollback response:")
                 print(rollback_response.text)
 
+                # =================================================
+                # Проверяем ошибку Битрикс24
+                # =================================================
+
                 if "error" in rollback_data:
 
                     rollback_error = rollback_data.get(
@@ -1599,147 +1513,118 @@ def calculate_deal():
                         "message": rollback_error
                     })
 
-                else:
+                    continue
 
-                    # =========================================
-                    # Проверяем фактически восстановленную цену
-                    # =========================================
+                # =================================================
+                # Проверяем фактическую цену после rollback
+                # =================================================
 
-                    rollback_product_row = (
-                        rollback_data
-                        .get("result", {})
-                        .get("productRow")
-                    )
+                try:
 
-                    if not rollback_product_row:
-
-                        print("ROLLBACK ERROR:")
-                        print(
-                            "Битрикс24 не вернул "
+                    rollback_actual_price = float(
+                        rollback_data[
+                            "result"
+                        ][
                             "productRow"
-                        )
-
-                        rollback_results.append({
-                            "row_id": row_id,
-                            "product_id": product["product_id"],
-                            "product_name": product["product_name"],
-                            "status": "ERROR",
-                            "message": (
-                                "Битрикс24 не вернул "
-                                "productRow после rollback"
-                            )
-                        })
-
-                        continue
-
-                    rollback_actual_price = (
-                        rollback_product_row.get("price")
+                        ][
+                            "price"
+                        ]
                     )
 
-                    if rollback_actual_price is None:
+                except (KeyError, TypeError, ValueError) as e:
 
-                        print("ROLLBACK ERROR:")
-                        print(
-                            "Битрикс24 не вернул "
-                            "восстановленную цену"
+                    print("ROLLBACK VERIFICATION ERROR:")
+                    print(
+                        "Не удалось получить "
+                        "фактическую цену после rollback"
+                    )
+                    print("Error:", str(e))
+
+                    rollback_results.append({
+                        "row_id": row_id,
+                        "product_id": product["product_id"],
+                        "product_name": product["product_name"],
+                        "status": "ERROR",
+                        "message": (
+                            "Не удалось получить "
+                            "фактическую цену после rollback"
                         )
+                    })
 
-                        rollback_results.append({
-                            "row_id": row_id,
-                            "product_id": product["product_id"],
-                            "product_name": product["product_name"],
-                            "status": "ERROR",
-                            "message": (
-                                "Битрикс24 не вернул "
-                                "восстановленную цену"
-                            )
-                        })
+                    continue
 
-                        continue
+                print(
+                    "Rollback expected price:",
+                    old_price
+                )
 
-                    try:
+                print(
+                    "Rollback actual price:",
+                    rollback_actual_price
+                )
 
-                        rollback_actual_price = float(
-                            rollback_actual_price
-                        )
-
-                    except (TypeError, ValueError):
-
-                        print("ROLLBACK ERROR:")
-                        print(
-                            "Некорректная восстановленная цена:"
-                        )
-                        print(rollback_actual_price)
-
-                        rollback_results.append({
-                            "row_id": row_id,
-                            "product_id": product["product_id"],
-                            "product_name": product["product_name"],
-                            "status": "ERROR",
-                            "message": (
-                                "Некорректная "
-                                "восстановленная цена"
-                            )
-                        })
-
-                        continue
-
-                    # =========================================
-                    # Сравниваем восстановленную цену
-                    # с исходной
-                    # =========================================
+                if (
+                    round(rollback_actual_price, 2)
+                    !=
+                    round(old_price, 2)
+                ):
 
                     print(
-                        "Rollback expected price:",
-                        old_price
+                        "Rollback price verification: ERROR"
                     )
 
-                    print(
-                        "Rollback actual price:",
-                        rollback_actual_price
-                    )
+                    rollback_results.append({
+                        "row_id": row_id,
+                        "product_id": product["product_id"],
+                        "product_name": product["product_name"],
+                        "status": "ERROR",
+                        "message": (
+                            "Фактическая цена после "
+                            "rollback не совпадает "
+                            "с исходной"
+                        ),
+                        "expected_price": old_price,
+                        "actual_price": rollback_actual_price
+                    })
 
-                    if round(
-                        rollback_actual_price,
-                        2
-                    ) != round(
-                        old_price,
-                        2
-                    ):
+                    continue
 
-                        print("ROLLBACK ERROR:")
-                        print(
-                            "Восстановленная цена "
-                            "не совпадает с исходной"
-                        )
+                print("Rollback price verification: OK")
+                print("Rollback: OK")
 
-                        rollback_results.append({
-                            "row_id": row_id,
-                            "product_id": product["product_id"],
-                            "product_name": product["product_name"],
-                            "status": "ERROR",
-                            "message": (
-                                "Восстановленная цена "
-                                "не совпадает с исходной"
-                            ),
-                            "expected_price": old_price,
-                            "actual_price": (
-                                rollback_actual_price
-                            )
-                        })
+                rollback_results.append({
+                    "row_id": row_id,
+                    "product_id": product["product_id"],
+                    "product_name": product["product_name"],
+                    "status": "OK",
+                    "restored_price": old_price
+                })
 
-                    else:
+            except requests.RequestException as e:
 
-                        print("Rollback price verification: OK")
-                        print("Rollback: OK")
+                print("ROLLBACK CONNECTION ERROR:")
+                print(str(e))
 
-                        rollback_results.append({
-                            "row_id": row_id,
-                            "product_id": product["product_id"],
-                            "product_name": product["product_name"],
-                            "status": "OK",
-                            "restored_price": old_price
-                        })
+                rollback_results.append({
+                    "row_id": row_id,
+                    "product_id": product["product_id"],
+                    "product_name": product["product_name"],
+                    "status": "ERROR",
+                    "message": str(e)
+                })
+
+            except ValueError as e:
+
+                print("ROLLBACK RESPONSE ERROR:")
+                print(str(e))
+
+                rollback_results.append({
+                    "row_id": row_id,
+                    "product_id": product["product_id"],
+                    "product_name": product["product_name"],
+                    "status": "ERROR",
+                    "message": str(e)
+                })
 
             except Exception as e:
 
