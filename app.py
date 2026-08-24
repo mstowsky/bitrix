@@ -618,19 +618,21 @@ def product_catalog_price_test():
 
     try:
         # ---------------------------------------------------------
-        # Получаем данные товара из каталога
+        # Получаем цены товара из каталога
         # ---------------------------------------------------------
 
         response = requests.get(
-            BITRIX_WEBHOOK_URL + "crm.product.get.json",
+            BITRIX_WEBHOOK_URL + "catalog.price.list.json",
             params={
-                "id": product_id
+                "filter": {
+                    "productId": int(product_id)
+                }
             },
             timeout=10
         )
 
-        print("Bitrix product status:", response.status_code)
-        print("Bitrix product response:")
+        print("Bitrix catalog price status:", response.status_code)
+        print("Bitrix catalog price response:")
         print(response.text)
 
         data = response.json()
@@ -641,42 +643,38 @@ def product_catalog_price_test():
                 "message": data.get(
                     "error_description",
                     data.get("error")
-                )
+                ),
+                "bitrix_response": data
             }, 400
 
-        product = data.get("result")
+        prices = data.get("result", {}).get("prices", [])
 
-        if not product:
+        if not prices:
             return {
                 "status": "ERROR",
-                "message": "Товар не найден"
+                "message": "Цена для товара не найдена",
+                "product_id": product_id,
+                "bitrix_response": data
             }, 404
 
         # ---------------------------------------------------------
-        # Получаем основные данные
+        # Берём первую найденную цену
         # ---------------------------------------------------------
 
-        catalog_product_id = product.get("ID")
-        product_name = product.get("NAME")
+        price_data = prices[0]
 
-        # crm.product.get может вернуть цену товара
-        # в поле PRICE
-        catalog_price = product.get("PRICE")
-
-        if catalog_price is None:
-            return {
-                "status": "ERROR",
-                "message": "У товара отсутствует поле PRICE",
-                "bitrix_response": product
-            }, 400
-
-        catalog_price = float(catalog_price)
+        catalog_price_id = price_data.get("id")
+        catalog_product_id = price_data.get("productId")
+        catalog_price = price_data.get("price")
+        currency = price_data.get("currency")
 
         return {
             "status": "OK",
-            "product_id": catalog_product_id,
-            "product_name": product_name,
-            "catalog_price": round(catalog_price, 2)
+            "product_id": int(product_id),
+            "catalog_price_id": catalog_price_id,
+            "catalog_product_id": catalog_product_id,
+            "catalog_price": float(catalog_price),
+            "currency": currency
         }
 
     except (TypeError, ValueError) as e:
