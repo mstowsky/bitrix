@@ -14,7 +14,7 @@ app = Flask(__name__)
 # SEND SUCCESS NOTIFICATION
 # =========================================================
 
-def send_success_notification(deal_id, assigned_by_id):
+def send_success_notification(deal_id, deal_title, assigned_by_id):
 
     if not assigned_by_id:
         print("NOTIFICATION ERROR:")
@@ -36,8 +36,8 @@ def send_success_notification(deal_id, assigned_by_id):
                 "USER_ID": int(assigned_by_id),
                 "TYPE": "SYSTEM",
                 "MESSAGE": (
-                    f"Цены пересчитаны успешно. "
-                    f"Сделка №{deal_id}"
+                    f'Сделка "{deal_title} (ID {deal_id})" '
+                    f"пересчитана успешно."
                 )
             },
             timeout=10
