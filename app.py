@@ -618,15 +618,13 @@ def product_catalog_price_test():
 
     try:
         # ---------------------------------------------------------
-        # Получаем цены товара из каталога
+        # Получаем все цены товара из каталога
         # ---------------------------------------------------------
 
         response = requests.get(
             BITRIX_WEBHOOK_URL + "catalog.price.list.json",
             params={
-                "filter": {
-                    "productId": int(product_id)
-                }
+                "filter[productId][]": product_id
             },
             timeout=10
         )
@@ -647,6 +645,10 @@ def product_catalog_price_test():
                 "bitrix_response": data
             }, 400
 
+        # ---------------------------------------------------------
+        # Получаем список цен
+        # ---------------------------------------------------------
+
         prices = data.get("result", {}).get("prices", [])
 
         if not prices:
@@ -657,24 +659,12 @@ def product_catalog_price_test():
                 "bitrix_response": data
             }, 404
 
-        # ---------------------------------------------------------
-        # Берём первую найденную цену
-        # ---------------------------------------------------------
-
-        price_data = prices[0]
-
-        catalog_price_id = price_data.get("id")
-        catalog_product_id = price_data.get("productId")
-        catalog_price = price_data.get("price")
-        currency = price_data.get("currency")
-
+        # Пока возвращаем ВСЕ найденные цены.
+        # Ничего не выбираем автоматически.
         return {
             "status": "OK",
             "product_id": int(product_id),
-            "catalog_price_id": catalog_price_id,
-            "catalog_product_id": catalog_product_id,
-            "catalog_price": float(catalog_price),
-            "currency": currency
+            "prices": prices
         }
 
     except (TypeError, ValueError) as e:
