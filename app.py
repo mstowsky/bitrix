@@ -842,7 +842,7 @@ def calculate_deal():
         # =====================================================
 
         # =====================================================
-        # 4. Получаем товарные позиции сделки
+        # 4. Получаем товары сделки
         # =====================================================
 
         products_response = requests.get(
@@ -892,9 +892,6 @@ def calculate_deal():
 
         # =====================================================
         # 5. Получаем сделку
-        #
-        # Логистику пока НЕ проверяем.
-        # Пустое значение превращается в 0.
         # =====================================================
 
         deal_response = requests.get(
@@ -938,7 +935,9 @@ def calculate_deal():
             }, 404
 
         # =====================================================
-        # Временные логистические параметры
+        # 6. Логистические параметры
+        #
+        # Пока НЕ валидируем их.
         # =====================================================
 
         weight = float(
@@ -969,13 +968,13 @@ def calculate_deal():
         print("margin =", margin)
 
         # =====================================================
-        # 6. Список подготовленных товаров
+        # 7. Здесь будем хранить подготовленные товары
         # =====================================================
 
         calculated_products = []
 
         # =====================================================
-        # 7. Проверяем ВСЕ товары
+        # 8. Проверяем ВСЕ товары
         # =====================================================
 
         for product in products:
@@ -995,7 +994,7 @@ def calculate_deal():
             print("Product name:", product_name)
 
             # =================================================
-            # Проверка №1 — наличие row_id
+            # Проверка row_id
             # =================================================
 
             if not row_id:
@@ -1016,7 +1015,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # Проверка №2 — наличие PRODUCT_ID
+            # Проверка PRODUCT_ID
             # =================================================
 
             if not product_id:
@@ -1037,7 +1036,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 8. Получаем цены товара из каталога
+            # Получаем цены товара из каталога
             # =================================================
 
             catalog_response = requests.get(
@@ -1087,9 +1086,7 @@ def calculate_deal():
             )
 
             # =================================================
-            # ПРОВЕРКА №3
-            #
-            # У товара вообще есть цены в каталоге?
+            # Проверка наличия цен
             # =================================================
 
             if not prices:
@@ -1115,9 +1112,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # ПРОВЕРКА №4
-            #
-            # Есть ли catalogGroupId = 1?
+            # Проверяем catalogGroupId = 1
             # =================================================
 
             catalog_price_data = None
@@ -1154,7 +1149,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 9. Получаем цену catalogGroupId=1
+            # Получаем цену каталога
             # =================================================
 
             catalog_price = catalog_price_data.get("price")
@@ -1162,10 +1157,9 @@ def calculate_deal():
             if catalog_price is None:
 
                 print("========================================")
-                print("VALIDATION ERROR")
                 print(
-                    "Цена catalogGroupId=1 "
-                    "имеет пустое значение"
+                    "VALIDATION ERROR: "
+                    "Пустая цена каталога"
                 )
                 print("Product ID:", product_id)
                 print("Product name:", product_name)
@@ -1191,10 +1185,9 @@ def calculate_deal():
             except (TypeError, ValueError):
 
                 print("========================================")
-                print("VALIDATION ERROR")
                 print(
-                    "Цена catalogGroupId=1 "
-                    "имеет некорректное значение"
+                    "VALIDATION ERROR: "
+                    "Некорректная цена каталога"
                 )
                 print("Product ID:", product_id)
                 print("Product name:", product_name)
@@ -1215,7 +1208,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 10. Расчёт
+            # Расчёт
             # =================================================
 
             final_price = (
@@ -1233,7 +1226,10 @@ def calculate_deal():
             print("Calculated price:", final_price)
 
             # =================================================
-            # 11. Сохраняем подготовленные данные
+            # Сохраняем товар
+            #
+            # ВАЖНО:
+            # current_deal_price сохраняется для rollback.
             # =================================================
 
             calculated_products.append({
@@ -1253,8 +1249,6 @@ def calculate_deal():
 
         # =====================================================
         # ВСЕ ТОВАРЫ ПРОШЛИ ВАЛИДАЦИЮ
-        #
-        # До этого момента цены НЕ изменялись.
         # =====================================================
 
         print("========================================")
@@ -1266,10 +1260,16 @@ def calculate_deal():
         print("========================================")
 
         # =====================================================
-        # ФАЗА 2. ИЗМЕНЕНИЕ ЦЕН
+        # ФАЗА 2. ОБНОВЛЕНИЕ ЦЕН
         # =====================================================
 
         update_results = []
+
+        # Здесь храним только товары,
+        # которые уже успешно изменили.
+        updated_products = []
+
+        update_error = None
 
         for product in calculated_products:
 
@@ -1282,45 +1282,80 @@ def calculate_deal():
             print("Row ID:", row_id)
             print("New price:", final_price)
 
-            update_response = requests.post(
-                BITRIX_WEBHOOK_URL
-                + "crm.item.productrow.update.json",
-                json={
-                    "id": int(row_id),
-                    "fields": {
-                        "price": final_price
-                    }
-                },
-                timeout=10
-            )
+            try:
 
-            update_data = update_response.json()
+                update_response = requests.post(
+                    BITRIX_WEBHOOK_URL
+                    + "crm.item.productrow.update.json",
+                    json={
+                        "id": int(row_id),
+                        "fields": {
+                            "price": final_price
+                        }
+                    },
+                    timeout=10
+                )
 
-            print("Update response:")
-            print(update_response.text)
+                update_data = update_response.json()
+
+                print("Update response:")
+                print(update_response.text)
+
+            except requests.RequestException as e:
+
+                print("UPDATE CONNECTION ERROR:")
+                print(str(e))
+
+                update_error = {
+                    "type": "connection",
+                    "message": str(e),
+                    "product": product
+                }
+
+                break
+
+            except ValueError as e:
+
+                print("UPDATE RESPONSE ERROR:")
+                print(str(e))
+
+                update_error = {
+                    "type": "response",
+                    "message": str(e),
+                    "product": product
+                }
+
+                break
+
+            # =================================================
+            # Проверяем ошибку Битрикс24
+            # =================================================
 
             if "error" in update_data:
 
-                print("UPDATE ERROR:")
-                print(
-                    update_data.get(
-                        "error_description",
-                        update_data.get("error")
-                    )
+                error_message = update_data.get(
+                    "error_description",
+                    update_data.get("error")
                 )
 
-                update_results.append({
-                    **product,
-                    "status": "ERROR",
-                    "error": update_data.get(
-                        "error_description",
-                        update_data.get("error")
-                    )
-                })
+                print("UPDATE ERROR:")
+                print(error_message)
 
-                continue
+                update_error = {
+                    "type": "bitrix",
+                    "message": error_message,
+                    "product": product
+                }
+
+                break
+
+            # =================================================
+            # Обновление успешно
+            # =================================================
 
             print("Update: OK")
+
+            updated_products.append(product)
 
             update_results.append({
                 **product,
@@ -1328,52 +1363,155 @@ def calculate_deal():
             })
 
         # =====================================================
-        # 12. Проверяем результаты обновления
+        # ЕСЛИ ВСЕ ОБНОВЛЕНИЯ УСПЕШНЫ
         # =====================================================
 
-        errors = [
-            product
-            for product in update_results
-            if product["status"] == "ERROR"
-        ]
-
-        if errors:
+        if not update_error:
 
             print("========================================")
-            print("UPDATE FINISHED WITH ERRORS")
+            print("CALCULATE DEAL: SUCCESS")
+            print("All prices updated successfully")
             print("========================================")
 
             return {
-                "status": "ERROR",
+                "status": "OK",
                 "deal_id": deal_id,
-                "message": (
-                    "Ошибка при обновлении "
-                    "одного или нескольких товаров"
-                ),
+                "logistics": {
+                    "weight": weight,
+                    "dist": dist,
+                    "weightk": weightk,
+                    "distk": distk,
+                    "margin": margin
+                },
                 "products": update_results
-            }, 500
+            }
 
         # =====================================================
-        # 13. Успешный результат
+        # ОШИБКА ОБНОВЛЕНИЯ
+        #
+        # Запускаем ROLLBACK
         # =====================================================
 
         print("========================================")
-        print("CALCULATE DEAL: SUCCESS")
-        print("All prices updated successfully")
+        print("UPDATE ERROR")
+        print("Starting ROLLBACK")
+        print("========================================")
+
+        rollback_results = []
+
+        # Откатываем только те товары,
+        # которые были успешно обновлены.
+
+        for product in reversed(updated_products):
+
+            row_id = product["row_id"]
+            old_price = product["current_deal_price"]
+
+            print("----------------------------------------")
+            print("Rollback product:")
+            print("Product:", product["product_name"])
+            print("Row ID:", row_id)
+            print("Restoring price:", old_price)
+
+            try:
+
+                rollback_response = requests.post(
+                    BITRIX_WEBHOOK_URL
+                    + "crm.item.productrow.update.json",
+                    json={
+                        "id": int(row_id),
+                        "fields": {
+                            "price": old_price
+                        }
+                    },
+                    timeout=10
+                )
+
+                rollback_data = rollback_response.json()
+
+                print("Rollback response:")
+                print(rollback_response.text)
+
+                if "error" in rollback_data:
+
+                    rollback_error = rollback_data.get(
+                        "error_description",
+                        rollback_data.get("error")
+                    )
+
+                    print("ROLLBACK ERROR:")
+                    print(rollback_error)
+
+                    rollback_results.append({
+                        "row_id": row_id,
+                        "product_id": product["product_id"],
+                        "product_name": product["product_name"],
+                        "status": "ERROR",
+                        "message": rollback_error
+                    })
+
+                else:
+
+                    print("Rollback: OK")
+
+                    rollback_results.append({
+                        "row_id": row_id,
+                        "product_id": product["product_id"],
+                        "product_name": product["product_name"],
+                        "status": "OK",
+                        "restored_price": old_price
+                    })
+
+            except Exception as e:
+
+                print("ROLLBACK EXCEPTION:")
+                print(str(e))
+
+                rollback_results.append({
+                    "row_id": row_id,
+                    "product_id": product["product_id"],
+                    "product_name": product["product_name"],
+                    "status": "ERROR",
+                    "message": str(e)
+                })
+
+        # =====================================================
+        # Финальный результат после rollback
+        # =====================================================
+
+        rollback_errors = [
+            item
+            for item in rollback_results
+            if item["status"] == "ERROR"
+        ]
+
+        print("========================================")
+
+        if rollback_errors:
+
+            print("ROLLBACK FINISHED WITH ERRORS")
+
+        else:
+
+            print("ROLLBACK: OK")
+
         print("========================================")
 
         return {
-            "status": "OK",
+            "status": "ERROR",
             "deal_id": deal_id,
-            "logistics": {
-                "weight": weight,
-                "dist": dist,
-                "weightk": weightk,
-                "distk": distk,
-                "margin": margin
+            "message": (
+                "Ошибка при обновлении товара. "
+                "Выполнен откат ранее изменённых цен."
+            ),
+            "update_error": {
+                "product_id": update_error["product"]["product_id"],
+                "product_name": update_error["product"]["product_name"],
+                "row_id": update_error["product"]["row_id"],
+                "message": update_error["message"]
             },
-            "products": update_results
-        }
+            "rollback": rollback_results
+        }, 500
 
     # =========================================================
     # Ошибка соединения с Битрикс24
