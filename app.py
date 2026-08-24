@@ -118,6 +118,119 @@ def test():
 
 
 # =========================================================
+# PRODUCTS TEST
+# =========================================================
+
+@app.route("/products-test", methods=["GET"])
+def products_test():
+
+    deal_id = request.args.get("deal_id")
+
+    if not deal_id:
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Не указан deal_id"
+        }), 400
+
+    try:
+
+        print("========================================")
+        print("PRODUCTS TEST")
+        print("Deal ID:", deal_id)
+        print("========================================")
+
+        response = requests.get(
+            BITRIX_WEBHOOK_URL
+            + "crm.deal.productrows.get.json",
+            params={
+                "id": deal_id
+            },
+            timeout=10
+        )
+
+        data = response.json()
+
+        print("Bitrix response:")
+        print(response.text)
+
+        # =====================================================
+        # Проверяем ошибку Битрикс24
+        # =====================================================
+
+        if "error" in data:
+
+            print("PRODUCTS TEST ERROR:")
+
+            print(
+                data.get(
+                    "error_description",
+                    data.get("error")
+                )
+            )
+
+            return jsonify({
+                "status": "ERROR",
+                "message": "Ошибка получения товарных позиций",
+                "details": data.get(
+                    "error_description",
+                    data.get("error")
+                )
+            }), 400
+
+        products = data.get(
+            "result",
+            []
+        )
+
+        print("Products found:", len(products))
+
+        # =====================================================
+        # Возвращаем полный ответ товарных строк
+        # =====================================================
+
+        return jsonify({
+            "status": "OK",
+            "deal_id": deal_id,
+            "products_count": len(products),
+            "products": products
+        }), 200
+
+    except requests.RequestException as e:
+
+        print("PRODUCTS TEST CONNECTION ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Ошибка соединения с Битрикс24",
+            "details": str(e)
+        }), 502
+
+    except ValueError as e:
+
+        print("PRODUCTS TEST RESPONSE ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Битрикс24 вернул некорректный JSON",
+            "details": str(e)
+        }), 500
+
+    except Exception as e:
+
+        print("PRODUCTS TEST UNEXPECTED ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Внутренняя ошибка сервера",
+            "details": str(e)
+        }), 500
+
+
+# =========================================================
 # CALCULATE DEAL
 # =========================================================
 
