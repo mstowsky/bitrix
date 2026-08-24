@@ -11,11 +11,97 @@ app = Flask(__name__)
 
 
 # =========================================================
+# SEND SUCCESS NOTIFICATION
+# =========================================================
+
+def send_success_notification(deal_id, assigned_by_id):
+
+    if not assigned_by_id:
+        print("NOTIFICATION ERROR:")
+        print("Не указан ASSIGNED_BY_ID")
+        return False
+
+    try:
+
+        print("========================================")
+        print("Sending success notification")
+        print("Deal ID:", deal_id)
+        print("Recipient USER ID:", assigned_by_id)
+        print("========================================")
+
+        notification_response = requests.post(
+            BITRIX_WEBHOOK_URL
+            + "im.notify.json",
+            json={
+                "USER_ID": int(assigned_by_id),
+                "TYPE": "SYSTEM",
+                "MESSAGE": (
+                    f"Цены пересчитаны успешно. "
+                    f"Сделка №{deal_id}"
+                )
+            },
+            timeout=10
+        )
+
+        notification_data = notification_response.json()
+
+        print("Notification response:")
+        print(notification_response.text)
+
+        # =====================================================
+        # Проверяем ошибку Битрикс24
+        # =====================================================
+
+        if "error" in notification_data:
+
+            print("NOTIFICATION ERROR:")
+
+            print(
+                notification_data.get(
+                    "error_description",
+                    notification_data.get("error")
+                )
+            )
+
+            return False
+
+        print("NOTIFICATION: OK")
+        print(
+            "Notification ID:",
+            notification_data.get("result")
+        )
+
+        return True
+
+    except requests.RequestException as e:
+
+        print("NOTIFICATION CONNECTION ERROR:")
+        print(str(e))
+
+        return False
+
+    except ValueError as e:
+
+        print("NOTIFICATION RESPONSE ERROR:")
+        print(str(e))
+
+        return False
+
+    except Exception as e:
+
+        print("NOTIFICATION UNEXPECTED ERROR:")
+        print(str(e))
+
+        return False
+
+
+# =========================================================
 # TEST
 # =========================================================
 
 @app.route("/test", methods=["POST", "GET"])
 def test():
+
     data = request.get_json(silent=True)
 
     print("Got a request from Bitrix24:")
@@ -45,6 +131,7 @@ def calculate_deal():
     data = request.get_json(silent=True)
 
     if not data:
+
         print("ERROR: Не получен JSON")
 
         return {
@@ -59,6 +146,7 @@ def calculate_deal():
     secret = data.get("secret")
 
     if secret != BITRIX_CALCULATE_SECRET:
+
         print("Unauthorized request to /calculate-deal")
 
         return {
@@ -73,6 +161,7 @@ def calculate_deal():
     deal_id = data.get("deal_id")
 
     if not deal_id:
+
         print("ERROR: Не указан deal_id")
 
         return {
@@ -126,7 +215,10 @@ def calculate_deal():
                 )
             }, 400
 
-        products = products_data.get("result", [])
+        products = products_data.get(
+            "result",
+            []
+        )
 
         if not products:
 
@@ -145,7 +237,8 @@ def calculate_deal():
         # =====================================================
 
         deal_response = requests.get(
-            BITRIX_WEBHOOK_URL + "crm.deal.get.json",
+            BITRIX_WEBHOOK_URL
+            + "crm.deal.get.json",
             params={
                 "id": deal_id
             },
@@ -185,7 +278,26 @@ def calculate_deal():
             }, 404
 
         # =====================================================
-        # 6. Логистические параметры
+        # 6. Получаем ответственного за сделку
+        # =====================================================
+
+        assigned_by_id = deal.get("ASSIGNED_BY_ID")
+
+        print("Deal responsible USER ID:", assigned_by_id)
+
+        if not assigned_by_id:
+
+            print("ERROR: У сделки не указан ответственный")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "У сделки не указан ответственный"
+                )
+            }, 400
+
+        # =====================================================
+        # 7. Логистические параметры
         #
         # Пока НЕ валидируем их.
         # =====================================================
@@ -218,13 +330,13 @@ def calculate_deal():
         print("margin =", margin)
 
         # =====================================================
-        # 7. Здесь храним подготовленные товары
+        # 8. Здесь храним подготовленные товары
         # =====================================================
 
         calculated_products = []
 
         # =====================================================
-        # 8. Проверяем ВСЕ товары
+        # 9. Проверяем ВСЕ товары
         # =====================================================
 
         for product in products:
@@ -330,9 +442,11 @@ def calculate_deal():
                 }, 400
 
             prices = catalog_data.get(
-                "result", {}
+                "result",
+                {}
             ).get(
-                "prices", []
+                "prices",
+                []
             )
 
             # =================================================
@@ -605,7 +719,13 @@ def calculate_deal():
             try:
 
                 actual_price = float(
-                    update_data["result"]["productRow"]["price"]
+                    update_data[
+                        "result"
+                    ][
+                        "productRow"
+                    ][
+                        "price"
+                    ]
                 )
 
             except (KeyError, TypeError, ValueError) as e:
@@ -680,9 +800,31 @@ def calculate_deal():
             print("All prices updated successfully")
             print("========================================")
 
+            # =================================================
+            # Отправляем уведомление ответственному
+            # =================================================
+
+            notification_sent = send_success_notification(
+                deal_id,
+                assigned_by_id
+            )
+
+            if notification_sent:
+
+                print("Success notification: SENT")
+
+            else:
+
+                print(
+                    "Success notification: "
+                    "NOT SENT"
+                )
+
             return {
                 "status": "OK",
                 "deal_id": deal_id,
+                "assigned_by_id": assigned_by_id,
+                "notification_sent": notification_sent,
                 "logistics": {
                     "weight": weight,
                     "dist": dist,
@@ -902,8 +1044,11 @@ def calculate_deal():
         print("========================================")
 
         if rollback_errors:
+
             print("ROLLBACK FINISHED WITH ERRORS")
+
         else:
+
             print("ROLLBACK: OK")
 
         print("========================================")
@@ -982,6 +1127,7 @@ def calculate_deal():
 
 @app.route("/", methods=["GET"])
 def index():
+
     return "Bitrix24 logistics calculator: OK"
 
 
@@ -990,7 +1136,14 @@ def index():
 # =========================================================
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
+
+    port = int(
+        os.environ.get(
+            "PORT",
+            10000
+        )
+    )
+
     app.run(
         host="0.0.0.0",
         port=port
