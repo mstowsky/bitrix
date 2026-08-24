@@ -3,6 +3,8 @@ import os, requests
 from datetime import datetime, timedelta
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
+BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
+
 app = Flask(__name__)
 
 @app.route("/test", methods=["POST", "GET"])
@@ -786,6 +788,10 @@ def product_catalog_price_test():
 @app.route("/calculate-deal", methods=["POST"])
 def calculate_deal():
 
+    # =========================================================
+    # 1. Получаем JSON
+    # =========================================================
+
     data = request.get_json(silent=True)
 
     if not data:
@@ -793,6 +799,24 @@ def calculate_deal():
             "status": "ERROR",
             "message": "Не получен JSON"
         }, 400
+
+    # =========================================================
+    # 2. Проверяем секретный ключ
+    # =========================================================
+
+    secret = data.get("secret")
+
+    if secret != BITRIX_CALCULATE_SECRET:
+        print("Unauthorized request to /calculate-deal")
+
+        return {
+            "status": "ERROR",
+            "message": "Неверный секретный ключ"
+        }, 401
+
+    # =========================================================
+    # 3. Получаем ID сделки
+    # =========================================================
 
     deal_id = data.get("deal_id")
 
@@ -803,9 +827,10 @@ def calculate_deal():
         }, 400
 
     try:
-        # =========================================================
-        # 1. Получаем данные сделки
-        # =========================================================
+
+        # =====================================================
+        # 4. Получаем данные сделки
+        # =====================================================
 
         deal_response = requests.get(
             BITRIX_WEBHOOK_URL + "crm.deal.get.json",
@@ -834,22 +859,44 @@ def calculate_deal():
                 "message": "Сделка не найдена"
             }, 404
 
-        # =========================================================
-        # 2. Получаем параметры логистики
-        # =========================================================
+        # =====================================================
+        # 5. Получаем параметры логистики
+        # =====================================================
 
-        weight = float(deal.get("UF_CRM_1787204740") or 0)
-        dist = float(deal.get("UF_CRM_1787204775") or 0)
-        weightk = float(deal.get("UF_CRM_1787204810") or 0)
-        distk = float(deal.get("UF_CRM_1787204829") or 0)
-        margin = float(deal.get("UF_CRM_1787204885") or 0)
+        weight = float(
+            deal.get("UF_CRM_1787204740") or 0
+        )
 
-        # =========================================================
-        # 3. Получаем товары сделки
-        # =========================================================
+        dist = float(
+            deal.get("UF_CRM_1787204775") or 0
+        )
+
+        weightk = float(
+            deal.get("UF_CRM_1787204810") or 0
+        )
+
+        distk = float(
+            deal.get("UF_CRM_1787204829") or 0
+        )
+
+        margin = float(
+            deal.get("UF_CRM_1787204885") or 0
+        )
+
+        print("Logistics parameters:")
+        print("weight =", weight)
+        print("dist =", dist)
+        print("weightk =", weightk)
+        print("distk =", distk)
+        print("margin =", margin)
+
+        # =====================================================
+        # 6. Получаем товары сделки
+        # =====================================================
 
         products_response = requests.get(
-            BITRIX_WEBHOOK_URL + "crm.deal.productrows.get.json",
+            BITRIX_WEBHOOK_URL
+            + "crm.deal.productrows.get.json",
             params={
                 "id": deal_id
             },
@@ -875,9 +922,9 @@ def calculate_deal():
                 "message": "В сделке нет товарных позиций"
             }, 400
 
-        # =========================================================
-        # 4. Обрабатываем каждый товар
-        # =========================================================
+        # =====================================================
+        # 7. Обрабатываем каждый товар
+        # =====================================================
 
         results = []
 
@@ -891,21 +938,28 @@ def calculate_deal():
                 product.get("PRICE") or 0
             )
 
+            # -------------------------------------------------
+            # Проверяем PRODUCT_ID
+            # -------------------------------------------------
+
             if not product_id:
+
                 results.append({
                     "row_id": row_id,
                     "product_name": product_name,
                     "status": "ERROR",
                     "error": "Отсутствует PRODUCT_ID"
                 })
+
                 continue
 
-            # -----------------------------------------------------
-            # Получаем цену товара из каталога
-            # -----------------------------------------------------
+            # =================================================
+            # 8. Получаем цену товара из каталога
+            # =================================================
 
             catalog_response = requests.get(
-                BITRIX_WEBHOOK_URL + "catalog.price.list.json",
+                BITRIX_WEBHOOK_URL
+                + "catalog.price.list.json",
                 params={
                     "filter[productId][]": product_id
                 },
@@ -915,6 +969,7 @@ def calculate_deal():
             catalog_data = catalog_response.json()
 
             if "error" in catalog_data:
+
                 results.append({
                     "row_id": row_id,
                     "product_id": product_id,
@@ -925,6 +980,7 @@ def calculate_deal():
                         catalog_data.get("error")
                     )
                 })
+
                 continue
 
             prices = catalog_data.get(
@@ -933,9 +989,9 @@ def calculate_deal():
                 "prices", []
             )
 
-            # -----------------------------------------------------
-            # Ищем базовую цену catalogGroupId = 1
-            # -----------------------------------------------------
+            # =================================================
+            # 9. Ищем базовую цену catalogGroupId = 1
+            # =================================================
 
             catalog_price_data = None
 
@@ -949,6 +1005,7 @@ def calculate_deal():
                     break
 
             if not catalog_price_data:
+
                 results.append({
                     "row_id": row_id,
                     "product_id": product_id,
@@ -959,15 +1016,20 @@ def calculate_deal():
                         "catalogGroupId=1"
                     )
                 })
+
                 continue
+
+            # =================================================
+            # 10. Получаем исходную цену
+            # =================================================
 
             original_price = float(
                 catalog_price_data.get("price") or 0
             )
 
-            # -----------------------------------------------------
-            # Расчёт
-            # -----------------------------------------------------
+            # =================================================
+            # 11. Рассчитываем конечную цену
+            # =================================================
 
             final_price = (
                 original_price
@@ -975,11 +1037,31 @@ def calculate_deal():
                 + dist * distk
             ) * (1 + margin / 100)
 
-            final_price = round(final_price, 2)
+            final_price = round(
+                final_price,
+                2
+            )
 
-            # -----------------------------------------------------
-            # Обновляем только цену строки сделки
-            # -----------------------------------------------------
+            print("----------------------------------------")
+            print("Product:", product_name)
+            print("Row ID:", row_id)
+            print("Product ID:", product_id)
+            print(
+                "Current deal price:",
+                current_deal_price
+            )
+            print(
+                "Catalog price:",
+                original_price
+            )
+            print(
+                "Final price:",
+                final_price
+            )
+
+            # =================================================
+            # 12. Обновляем цену товарной строки
+            # =================================================
 
             update_response = requests.post(
                 BITRIX_WEBHOOK_URL
@@ -995,16 +1077,26 @@ def calculate_deal():
 
             update_data = update_response.json()
 
+            print("Update response:")
+            print(update_response.text)
+
+            # =================================================
+            # 13. Проверяем результат обновления
+            # =================================================
+
             if "error" in update_data:
+
                 results.append({
                     "row_id": row_id,
                     "product_id": product_id,
                     "product_name": product_name,
                     "current_deal_price": round(
-                        current_deal_price, 2
+                        current_deal_price,
+                        2
                     ),
                     "original_price": round(
-                        original_price, 2
+                        original_price,
+                        2
                     ),
                     "final_price": final_price,
                     "status": "ERROR",
@@ -1013,25 +1105,32 @@ def calculate_deal():
                         update_data.get("error")
                     )
                 })
+
                 continue
+
+            # =================================================
+            # 14. Успешный результат
+            # =================================================
 
             results.append({
                 "row_id": row_id,
                 "product_id": product_id,
                 "product_name": product_name,
                 "current_deal_price": round(
-                    current_deal_price, 2
+                    current_deal_price,
+                    2
                 ),
                 "original_price": round(
-                    original_price, 2
+                    original_price,
+                    2
                 ),
                 "final_price": final_price,
                 "status": "OK"
             })
 
-        # =========================================================
-        # 5. Ответ
-        # =========================================================
+        # =====================================================
+        # 15. Возвращаем результат
+        # =====================================================
 
         return {
             "status": "OK",
@@ -1039,9 +1138,19 @@ def calculate_deal():
             "products": results
         }
 
+    except (TypeError, ValueError) as e:
+
+        print("Calculate deal data error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": f"Ошибка обработки данных: {str(e)}"
+        }, 400
+
     except Exception as e:
 
-        print("Calculate deal error:")
+        print("Unexpected error:")
         print(str(e))
 
         return {
