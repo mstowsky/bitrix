@@ -795,6 +795,8 @@ def calculate_deal():
     data = request.get_json(silent=True)
 
     if not data:
+        print("ERROR: Не получен JSON")
+
         return {
             "status": "ERROR",
             "message": "Не получен JSON"
@@ -821,6 +823,8 @@ def calculate_deal():
     deal_id = data.get("deal_id")
 
     if not deal_id:
+        print("ERROR: Не указан deal_id")
+
         return {
             "status": "ERROR",
             "message": "Не указан deal_id"
@@ -834,7 +838,7 @@ def calculate_deal():
         print("========================================")
 
         # =====================================================
-        # ФАЗА 1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ТОВАРОВ
+        # ФАЗА 1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
         # =====================================================
 
         # =====================================================
@@ -853,6 +857,16 @@ def calculate_deal():
         products_data = products_response.json()
 
         if "error" in products_data:
+
+            print("VALIDATION ERROR:")
+            print("Ошибка получения товаров сделки:")
+            print(
+                products_data.get(
+                    "error_description",
+                    products_data.get("error")
+                )
+            )
+
             return {
                 "status": "ERROR",
                 "message": "Ошибка получения товаров сделки",
@@ -865,6 +879,10 @@ def calculate_deal():
         products = products_data.get("result", [])
 
         if not products:
+
+            print("VALIDATION ERROR:")
+            print("В сделке нет товарных позиций")
+
             return {
                 "status": "ERROR",
                 "message": "В сделке нет товарных позиций"
@@ -873,11 +891,10 @@ def calculate_deal():
         print("Products found:", len(products))
 
         # =====================================================
-        # 5. Получаем логистические параметры
+        # 5. Получаем сделку
         #
-        # ВАЖНО:
-        # Пока НЕ проверяем их наличие/корректность.
-        # Это временная формула.
+        # Логистику пока НЕ проверяем.
+        # Пустое значение превращается в 0.
         # =====================================================
 
         deal_response = requests.get(
@@ -891,6 +908,15 @@ def calculate_deal():
         deal_data = deal_response.json()
 
         if "error" in deal_data:
+
+            print("ERROR: Ошибка получения сделки")
+            print(
+                deal_data.get(
+                    "error_description",
+                    deal_data.get("error")
+                )
+            )
+
             return {
                 "status": "ERROR",
                 "message": "Ошибка получения сделки",
@@ -903,13 +929,17 @@ def calculate_deal():
         deal = deal_data.get("result")
 
         if not deal:
+
+            print("ERROR: Сделка не найдена")
+
             return {
                 "status": "ERROR",
                 "message": "Сделка не найдена"
             }, 404
 
-        # Пока оставляем старое поведение:
-        # пустое значение = 0
+        # =====================================================
+        # Временные логистические параметры
+        # =====================================================
 
         weight = float(
             deal.get("UF_CRM_1787204740") or 0
@@ -958,11 +988,22 @@ def calculate_deal():
                 product.get("PRICE") or 0
             )
 
-            # -------------------------------------------------
-            # Проверка row_id
-            # -------------------------------------------------
+            print("----------------------------------------")
+            print("Checking product:")
+            print("Row ID:", row_id)
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+
+            # =================================================
+            # Проверка №1 — наличие row_id
+            # =================================================
 
             if not row_id:
+
+                print("VALIDATION ERROR:")
+                print("У товара отсутствует row_id")
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
 
                 return {
                     "status": "ERROR",
@@ -970,14 +1011,20 @@ def calculate_deal():
                         "У товарной позиции "
                         "отсутствует ID строки"
                     ),
+                    "product_id": product_id,
                     "product_name": product_name
                 }, 400
 
-            # -------------------------------------------------
-            # Проверка PRODUCT_ID
-            # -------------------------------------------------
+            # =================================================
+            # Проверка №2 — наличие PRODUCT_ID
+            # =================================================
 
             if not product_id:
+
+                print("VALIDATION ERROR:")
+                print("У товара отсутствует PRODUCT_ID")
+                print("Row ID:", row_id)
+                print("Product name:", product_name)
 
                 return {
                     "status": "ERROR",
@@ -988,12 +1035,6 @@ def calculate_deal():
                     "row_id": row_id,
                     "product_name": product_name
                 }, 400
-
-            print("----------------------------------------")
-            print("Checking product:")
-            print("Row ID:", row_id)
-            print("Product ID:", product_id)
-            print("Product name:", product_name)
 
             # =================================================
             # 8. Получаем цены товара из каталога
@@ -1011,6 +1052,18 @@ def calculate_deal():
             catalog_data = catalog_response.json()
 
             if "error" in catalog_data:
+
+                print("VALIDATION ERROR:")
+                print("Ошибка получения цен товара")
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
+                print(
+                    "Bitrix error:",
+                    catalog_data.get(
+                        "error_description",
+                        catalog_data.get("error")
+                    )
+                )
 
                 return {
                     "status": "ERROR",
@@ -1033,7 +1086,22 @@ def calculate_deal():
                 "prices", []
             )
 
+            # =================================================
+            # ПРОВЕРКА №3
+            #
+            # У товара вообще есть цены в каталоге?
+            # =================================================
+
             if not prices:
+
+                print("========================================")
+                print("VALIDATION ERROR")
+                print("У товара отсутствует цена в каталоге")
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
+                print("Row ID:", row_id)
+                print("Catalog prices: []")
+                print("========================================")
 
                 return {
                     "status": "ERROR",
@@ -1047,7 +1115,9 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 9. Ищем catalogGroupId = 1
+            # ПРОВЕРКА №4
+            #
+            # Есть ли catalogGroupId = 1?
             # =================================================
 
             catalog_price_data = None
@@ -1063,6 +1133,15 @@ def calculate_deal():
 
             if not catalog_price_data:
 
+                print("========================================")
+                print("VALIDATION ERROR")
+                print("Не найдена цена catalogGroupId=1")
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
+                print("Row ID:", row_id)
+                print("Catalog prices:", prices)
+                print("========================================")
+
                 return {
                     "status": "ERROR",
                     "message": (
@@ -1075,12 +1154,24 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 10. Получаем исходную цену
+            # 9. Получаем цену catalogGroupId=1
             # =================================================
 
             catalog_price = catalog_price_data.get("price")
 
             if catalog_price is None:
+
+                print("========================================")
+                print("VALIDATION ERROR")
+                print(
+                    "Цена catalogGroupId=1 "
+                    "имеет пустое значение"
+                )
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
+                print("Row ID:", row_id)
+                print("Price data:", catalog_price_data)
+                print("========================================")
 
                 return {
                     "status": "ERROR",
@@ -1099,6 +1190,18 @@ def calculate_deal():
 
             except (TypeError, ValueError):
 
+                print("========================================")
+                print("VALIDATION ERROR")
+                print(
+                    "Цена catalogGroupId=1 "
+                    "имеет некорректное значение"
+                )
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
+                print("Row ID:", row_id)
+                print("Catalog price:", catalog_price)
+                print("========================================")
+
                 return {
                     "status": "ERROR",
                     "message": (
@@ -1112,7 +1215,7 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 11. Рассчитываем новую цену
+            # 10. Расчёт
             # =================================================
 
             final_price = (
@@ -1126,8 +1229,11 @@ def calculate_deal():
                 2
             )
 
+            print("Catalog price:", original_price)
+            print("Calculated price:", final_price)
+
             # =================================================
-            # 12. Сохраняем подготовленные данные
+            # 11. Сохраняем подготовленные данные
             # =================================================
 
             calculated_products.append({
@@ -1146,15 +1252,9 @@ def calculate_deal():
             })
 
         # =====================================================
-        # К этому моменту:
+        # ВСЕ ТОВАРЫ ПРОШЛИ ВАЛИДАЦИЮ
         #
-        # - все товары проверены;
-        # - у всех есть PRODUCT_ID;
-        # - у всех найдена цена;
-        # - у всех есть catalogGroupId=1;
-        # - цены рассчитаны;
-        #
-        # НИ ОДНА ЦЕНА ЕЩЁ НЕ ИЗМЕНЕНА.
+        # До этого момента цены НЕ изменялись.
         # =====================================================
 
         print("========================================")
@@ -1176,12 +1276,11 @@ def calculate_deal():
             row_id = product["row_id"]
             final_price = product["final_price"]
 
-            print(
-                "Updating row",
-                row_id,
-                "to price",
-                final_price
-            )
+            print("----------------------------------------")
+            print("Updating product:")
+            print("Product:", product["product_name"])
+            print("Row ID:", row_id)
+            print("New price:", final_price)
 
             update_response = requests.post(
                 BITRIX_WEBHOOK_URL
@@ -1202,6 +1301,14 @@ def calculate_deal():
 
             if "error" in update_data:
 
+                print("UPDATE ERROR:")
+                print(
+                    update_data.get(
+                        "error_description",
+                        update_data.get("error")
+                    )
+                )
+
                 update_results.append({
                     **product,
                     "status": "ERROR",
@@ -1213,13 +1320,15 @@ def calculate_deal():
 
                 continue
 
+            print("Update: OK")
+
             update_results.append({
                 **product,
                 "status": "OK"
             })
 
         # =====================================================
-        # 13. Проверяем результаты обновления
+        # 12. Проверяем результаты обновления
         # =====================================================
 
         errors = [
@@ -1229,6 +1338,10 @@ def calculate_deal():
         ]
 
         if errors:
+
+            print("========================================")
+            print("UPDATE FINISHED WITH ERRORS")
+            print("========================================")
 
             return {
                 "status": "ERROR",
@@ -1241,8 +1354,13 @@ def calculate_deal():
             }, 500
 
         # =====================================================
-        # 14. Успешный результат
+        # 13. Успешный результат
         # =====================================================
+
+        print("========================================")
+        print("CALCULATE DEAL: SUCCESS")
+        print("All prices updated successfully")
+        print("========================================")
 
         return {
             "status": "OK",
@@ -1257,10 +1375,16 @@ def calculate_deal():
             "products": update_results
         }
 
+    # =========================================================
+    # Ошибка соединения с Битрикс24
+    # =========================================================
+
     except requests.RequestException as e:
 
-        print("Bitrix connection error:")
+        print("========================================")
+        print("BITRIX CONNECTION ERROR")
         print(str(e))
+        print("========================================")
 
         return {
             "status": "ERROR",
@@ -1268,10 +1392,16 @@ def calculate_deal():
             "details": str(e)
         }, 502
 
+    # =========================================================
+    # Ошибка обработки данных
+    # =========================================================
+
     except (TypeError, ValueError) as e:
 
-        print("Data processing error:")
+        print("========================================")
+        print("DATA PROCESSING ERROR")
         print(str(e))
+        print("========================================")
 
         return {
             "status": "ERROR",
@@ -1279,10 +1409,16 @@ def calculate_deal():
             "details": str(e)
         }, 400
 
+    # =========================================================
+    # Непредвиденная ошибка
+    # =========================================================
+
     except Exception as e:
 
-        print("Unexpected error:")
+        print("========================================")
+        print("UNEXPECTED ERROR")
         print(str(e))
+        print("========================================")
 
         return {
             "status": "ERROR",
