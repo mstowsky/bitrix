@@ -809,6 +809,7 @@ def calculate_deal():
     secret = data.get("secret")
 
     if secret != BITRIX_CALCULATE_SECRET:
+
         print("Unauthorized request to /calculate-deal")
 
         return {
@@ -823,6 +824,7 @@ def calculate_deal():
     deal_id = data.get("deal_id")
 
     if not deal_id:
+
         print("ERROR: Не указан deal_id")
 
         return {
@@ -895,7 +897,8 @@ def calculate_deal():
         # =====================================================
 
         deal_response = requests.get(
-            BITRIX_WEBHOOK_URL + "crm.deal.get.json",
+            BITRIX_WEBHOOK_URL
+            + "crm.deal.get.json",
             params={
                 "id": deal_id
             },
@@ -935,7 +938,7 @@ def calculate_deal():
             }, 404
 
         # =====================================================
-        # 6. Логистические параметры
+        # 6. Получаем логистические параметры
         #
         # Пока НЕ валидируем их.
         # =====================================================
@@ -968,7 +971,7 @@ def calculate_deal():
         print("margin =", margin)
 
         # =====================================================
-        # 7. Здесь будем хранить подготовленные товары
+        # 7. Здесь храним подготовленные товары
         # =====================================================
 
         calculated_products = []
@@ -1056,6 +1059,7 @@ def calculate_deal():
                 print("Ошибка получения цен товара")
                 print("Product ID:", product_id)
                 print("Product name:", product_name)
+
                 print(
                     "Bitrix error:",
                     catalog_data.get(
@@ -1178,6 +1182,10 @@ def calculate_deal():
                     "product_name": product_name
                 }, 400
 
+            # =================================================
+            # Проверяем, что цена числовая
+            # =================================================
+
             try:
 
                 original_price = float(catalog_price)
@@ -1228,8 +1236,7 @@ def calculate_deal():
             # =================================================
             # Сохраняем товар
             #
-            # ВАЖНО:
-            # current_deal_price сохраняется для rollback.
+            # current_deal_price нужен для rollback
             # =================================================
 
             calculated_products.append({
@@ -1267,9 +1274,14 @@ def calculate_deal():
 
         # Здесь храним только товары,
         # которые уже успешно изменили.
+
         updated_products = []
 
         update_error = None
+
+        # =====================================================
+        # Обновляем товары
+        # =====================================================
 
         for product in calculated_products:
 
@@ -1277,29 +1289,49 @@ def calculate_deal():
             final_price = product["final_price"]
 
             # =================================================
-# ТЕСТ ROLLBACK
-# Искусственно вызываем ошибку для второго товара
-# =================================================
+            # ТЕСТ ROLLBACK
+            #
+            # ВРЕМЕННО!
+            #
+            # Искусственно вызываем ошибку для товара
+            # PRODUCT_ID = 21.
+            # =================================================
 
-if product["product_id"] == 21:
+            if str(product["product_id"]) == "21":
 
-    print("========================================")
-    print("TEST ERROR: искусственная ошибка")
-    print("Product ID:", product["product_id"])
-    print("Product name:", product["product_name"])
-    print("========================================")
+                print("========================================")
+                print("TEST ERROR: искусственная ошибка")
+                print(
+                    "Product ID:",
+                    product["product_id"]
+                )
+                print(
+                    "Product name:",
+                    product["product_name"]
+                )
+                print("========================================")
 
-    update_error = {
-        "type": "test",
-        "message": "Искусственная ошибка для проверки rollback",
-        "product": product
-    }
+                update_error = {
+                    "type": "test",
+                    "message": (
+                        "Искусственная ошибка "
+                        "для проверки rollback"
+                    ),
+                    "product": product
+                }
 
-    break
-            
+                break
+
+            # =================================================
+            # Обновляем цену товара
+            # =================================================
+
             print("----------------------------------------")
             print("Updating product:")
-            print("Product:", product["product_name"])
+            print(
+                "Product:",
+                product["product_name"]
+            )
             print("Row ID:", row_id)
             print("New price:", final_price)
 
@@ -1420,8 +1452,9 @@ if product["product_id"] == 21:
 
         rollback_results = []
 
-        # Откатываем только те товары,
-        # которые были успешно обновлены.
+        # =====================================================
+        # Откатываем только успешно изменённые товары
+        # =====================================================
 
         for product in reversed(updated_products):
 
@@ -1430,7 +1463,10 @@ if product["product_id"] == 21:
 
             print("----------------------------------------")
             print("Rollback product:")
-            print("Product:", product["product_name"])
+            print(
+                "Product:",
+                product["product_name"]
+            )
             print("Row ID:", row_id)
             print("Restoring price:", old_price)
 
@@ -1452,6 +1488,10 @@ if product["product_id"] == 21:
 
                 print("Rollback response:")
                 print(rollback_response.text)
+
+                # =================================================
+                # Проверяем ошибку rollback
+                # =================================================
 
                 if "error" in rollback_data:
 
@@ -1497,7 +1537,7 @@ if product["product_id"] == 21:
                 })
 
         # =====================================================
-        # Финальный результат после rollback
+        # Проверяем результат rollback
         # =====================================================
 
         rollback_errors = [
@@ -1518,6 +1558,10 @@ if product["product_id"] == 21:
 
         print("========================================")
 
+        # =====================================================
+        # Возвращаем ошибку
+        # =====================================================
+
         return {
             "status": "ERROR",
             "deal_id": deal_id,
@@ -1526,9 +1570,16 @@ if product["product_id"] == 21:
                 "Выполнен откат ранее изменённых цен."
             ),
             "update_error": {
-                "product_id": update_error["product"]["product_id"],
-                "product_name": update_error["product"]["product_name"],
-                "row_id": update_error["product"]["row_id"],
+                "type": update_error["type"],
+                "product_id": (
+                    update_error["product"]["product_id"]
+                ),
+                "product_name": (
+                    update_error["product"]["product_name"]
+                ),
+                "row_id": (
+                    update_error["product"]["row_id"]
+                ),
                 "message": update_error["message"]
             },
             "rollback": rollback_results
