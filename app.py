@@ -1276,6 +1276,27 @@ def calculate_deal():
             row_id = product["row_id"]
             final_price = product["final_price"]
 
+            # =================================================
+# ТЕСТ ROLLBACK
+# Искусственно вызываем ошибку для второго товара
+# =================================================
+
+if product["product_id"] == 21:
+
+    print("========================================")
+    print("TEST ERROR: искусственная ошибка")
+    print("Product ID:", product["product_id"])
+    print("Product name:", product["product_name"])
+    print("========================================")
+
+    update_error = {
+        "type": "test",
+        "message": "Искусственная ошибка для проверки rollback",
+        "product": product
+    }
+
+    break
+            
             print("----------------------------------------")
             print("Updating product:")
             print("Product:", product["product_name"])
