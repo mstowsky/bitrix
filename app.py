@@ -605,6 +605,100 @@ def products_calculate_update_test():
             "message": str(e)
         }, 500
 
+@app.route("/product-catalog-price-test", methods=["GET"])
+def product_catalog_price_test():
+
+    product_id = request.args.get("product_id")
+
+    if not product_id:
+        return {
+            "status": "ERROR",
+            "message": "Не указан product_id"
+        }, 400
+
+    try:
+        # ---------------------------------------------------------
+        # Получаем данные товара из каталога
+        # ---------------------------------------------------------
+
+        response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.product.get.json",
+            params={
+                "id": product_id
+            },
+            timeout=10
+        )
+
+        print("Bitrix product status:", response.status_code)
+        print("Bitrix product response:")
+        print(response.text)
+
+        data = response.json()
+
+        if "error" in data:
+            return {
+                "status": "ERROR",
+                "message": data.get(
+                    "error_description",
+                    data.get("error")
+                )
+            }, 400
+
+        product = data.get("result")
+
+        if not product:
+            return {
+                "status": "ERROR",
+                "message": "Товар не найден"
+            }, 404
+
+        # ---------------------------------------------------------
+        # Получаем основные данные
+        # ---------------------------------------------------------
+
+        catalog_product_id = product.get("ID")
+        product_name = product.get("NAME")
+
+        # crm.product.get может вернуть цену товара
+        # в поле PRICE
+        catalog_price = product.get("PRICE")
+
+        if catalog_price is None:
+            return {
+                "status": "ERROR",
+                "message": "У товара отсутствует поле PRICE",
+                "bitrix_response": product
+            }, 400
+
+        catalog_price = float(catalog_price)
+
+        return {
+            "status": "OK",
+            "product_id": catalog_product_id,
+            "product_name": product_name,
+            "catalog_price": round(catalog_price, 2)
+        }
+
+    except (TypeError, ValueError) as e:
+
+        print("Catalog price error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": f"Ошибка обработки данных: {str(e)}"
+        }, 400
+
+    except Exception as e:
+
+        print("Unexpected error:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }, 500
+
 @app.route("/", methods=["GET"])
 def index():
     return "Bitrix24 logistics calculator: OK"
