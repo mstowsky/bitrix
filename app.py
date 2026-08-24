@@ -806,6 +806,7 @@ def calculate_deal():
 
             notification_sent = send_success_notification(
                 deal_id,
+                deal.get("TITLE", "Без названия"),
                 assigned_by_id
             )
 
