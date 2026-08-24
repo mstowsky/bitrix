@@ -418,9 +418,9 @@ def products_calculate_update_test():
         }, 400
 
     try:
-        # ---------------------------------------------------------
+        # =========================================================
         # 1. Получаем данные сделки
-        # ---------------------------------------------------------
+        # =========================================================
 
         deal_response = requests.get(
             BITRIX_WEBHOOK_URL + "crm.deal.get.json",
@@ -449,9 +449,9 @@ def products_calculate_update_test():
                 "message": "Сделка не найдена"
             }, 404
 
-        # ---------------------------------------------------------
+        # =========================================================
         # 2. Получаем параметры логистики
-        # ---------------------------------------------------------
+        # =========================================================
 
         weight = float(deal.get("UF_CRM_1787204740") or 0)
         dist = float(deal.get("UF_CRM_1787204775") or 0)
@@ -466,9 +466,9 @@ def products_calculate_update_test():
         print("distk =", distk)
         print("margin =", margin)
 
-        # ---------------------------------------------------------
-        # 3. Получаем все товарные позиции
-        # ---------------------------------------------------------
+        # =========================================================
+        # 3. Получаем товарные позиции сделки
+        # =========================================================
 
         products_response = requests.get(
             BITRIX_WEBHOOK_URL + "crm.deal.productrows.get.json",
@@ -497,20 +497,96 @@ def products_calculate_update_test():
                 "message": "В сделке нет товарных позиций"
             }, 400
 
-        # ---------------------------------------------------------
+        # =========================================================
         # 4. Обрабатываем каждый товар
-        # ---------------------------------------------------------
+        # =========================================================
 
         results = []
 
         for product in products:
 
             row_id = product.get("ID")
+            product_id = product.get("PRODUCT_ID")
             product_name = product.get("PRODUCT_NAME")
 
-            original_price = float(product.get("PRICE") or 0)
+            # Текущая цена в сделке — только для информации
+            current_deal_price = float(product.get("PRICE") or 0)
 
-            # Формула
+            if not product_id:
+                results.append({
+                    "row_id": row_id,
+                    "product_name": product_name,
+                    "status": "ERROR",
+                    "error": "У товарной позиции отсутствует PRODUCT_ID"
+                })
+                continue
+
+            # =====================================================
+            # 5. Получаем цену товара ИЗ КАТАЛОГА
+            # =====================================================
+
+            catalog_response = requests.get(
+                BITRIX_WEBHOOK_URL + "catalog.price.list.json",
+                params={
+                    "filter[productId][]": product_id
+                },
+                timeout=10
+            )
+
+            catalog_data = catalog_response.json()
+
+            if "error" in catalog_data:
+                results.append({
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "status": "ERROR",
+                    "error": catalog_data.get(
+                        "error_description",
+                        catalog_data.get("error")
+                    )
+                })
+                continue
+
+            prices = catalog_data.get(
+                "result", {}
+            ).get(
+                "prices", []
+            )
+
+            # =====================================================
+            # 6. Ищем цену типа catalogGroupId = 1
+            # =====================================================
+
+            catalog_price_data = None
+
+            for price_data in prices:
+
+                if str(price_data.get("catalogGroupId")) == "1":
+                    catalog_price_data = price_data
+                    break
+
+            if not catalog_price_data:
+                results.append({
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "status": "ERROR",
+                    "error": (
+                        "Не найдена цена каталога "
+                        "с catalogGroupId=1"
+                    )
+                })
+                continue
+
+            original_price = float(
+                catalog_price_data.get("price") or 0
+            )
+
+            # =====================================================
+            # 7. Рассчитываем конечную цену
+            # =====================================================
+
             final_price = (
                 original_price
                 + weight * weightk
@@ -522,12 +598,14 @@ def products_calculate_update_test():
             print("----------------------------------------")
             print("Product:", product_name)
             print("Row ID:", row_id)
-            print("Original price:", original_price)
+            print("Product ID:", product_id)
+            print("Current deal price:", current_deal_price)
+            print("Catalog price:", original_price)
             print("Final price:", final_price)
 
-            # -----------------------------------------------------
-            # 5. Изменяем только PRICE этой товарной позиции
-            # -----------------------------------------------------
+            # =====================================================
+            # 8. Изменяем только PRICE товарной позиции
+            # =====================================================
 
             update_response = requests.post(
                 BITRIX_WEBHOOK_URL + "crm.item.productrow.update.json",
@@ -548,8 +626,14 @@ def products_calculate_update_test():
             if "error" in update_data:
                 results.append({
                     "row_id": row_id,
+                    "product_id": product_id,
                     "product_name": product_name,
-                    "original_price": round(original_price, 2),
+                    "current_deal_price": round(
+                        current_deal_price, 2
+                    ),
+                    "original_price": round(
+                        original_price, 2
+                    ),
                     "final_price": final_price,
                     "status": "ERROR",
                     "error": update_data.get(
@@ -560,21 +644,32 @@ def products_calculate_update_test():
 
                 continue
 
+            # =====================================================
+            # 9. Успешный результат
+            # =====================================================
+
             results.append({
                 "row_id": row_id,
+                "product_id": product_id,
                 "product_name": product_name,
-                "original_price": round(original_price, 2),
+                "current_deal_price": round(
+                    current_deal_price, 2
+                ),
+                "original_price": round(
+                    original_price, 2
+                ),
                 "final_price": final_price,
                 "status": "OK"
             })
 
-        # ---------------------------------------------------------
-        # 6. Возвращаем результат
-        # ---------------------------------------------------------
+        # =========================================================
+        # 10. Возвращаем результат
+        # =========================================================
 
         return {
             "status": "OK",
             "deal_id": deal_id,
+
             "logistics": {
                 "weight": weight,
                 "dist": dist,
@@ -582,6 +677,7 @@ def products_calculate_update_test():
                 "distk": distk,
                 "margin": margin
             },
+
             "products": results
         }
 
