@@ -2559,6 +2559,415 @@ def product_property_value_test():
         "bitrix_response": data
     })
 
+@app.route("/calculate-cny", methods=["POST", "GET"])
+def calculate_cny():
+    print("========================================")
+    print("START CALCULATE CNY")
+    print("========================================")
+
+    # ---------------------------------------------------------
+    # Получаем ID сделки
+    # ---------------------------------------------------------
+
+    deal_id = request.args.get("deal_id")
+
+    if not deal_id:
+        data = request.get_json(silent=True) or {}
+        deal_id = data.get("deal_id")
+
+    if not deal_id:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Не указан deal_id"
+        }), 400
+
+    try:
+        deal_id = int(deal_id)
+    except ValueError:
+        return jsonify({
+            "status": "ERROR",
+            "message": "deal_id должен быть числом"
+        }), 400
+
+    print(f"Deal ID: {deal_id}")
+
+    # ---------------------------------------------------------
+    # Получаем товары сделки
+    # ---------------------------------------------------------
+
+    response = requests.post(
+        BITRIX_WEBHOOK_URL + "crm.item.productrow.list",
+        json={
+            "filter": {
+                "ownerId": deal_id,
+                "ownerType": 2
+            },
+            "select": [
+                "id",
+                "productId",
+                "productName",
+                "price",
+                "quantity"
+            ]
+        }
+    )
+
+    rows_data = response.json()
+
+    if "error" in rows_data:
+        print("ERROR getting product rows:")
+        print(rows_data)
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Ошибка получения товаров сделки",
+            "bitrix_response": rows_data
+        }), 400
+
+    product_rows = rows_data.get("result", {}).get("productRows", [])
+
+    print(f"Products found: {len(product_rows)}")
+
+    if not product_rows:
+        return jsonify({
+            "status": "ERROR",
+            "message": "В сделке нет товаров",
+            "deal_id": deal_id
+        }), 404
+
+    # ---------------------------------------------------------
+    # Получаем параметры логистики из сделки
+    # ---------------------------------------------------------
+
+    deal_response = requests.post(
+        BITRIX_WEBHOOK_URL + "crm.deal.get",
+        json={
+            "id": deal_id
+        }
+    )
+
+    deal_data = deal_response.json()
+
+    if "error" in deal_data:
+        print("ERROR getting deal:")
+        print(deal_data)
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Ошибка получения сделки",
+            "bitrix_response": deal_data
+        }), 400
+
+    deal = deal_data.get("result", {})
+
+    # ---------------------------------------------------------
+    # Пользовательские поля сделки
+    # ---------------------------------------------------------
+
+    weight = deal.get("UF_CRM_1787204740")
+    dist = deal.get("UF_CRM_1787204775")
+    weightk = deal.get("UF_CRM_1787204810")
+    distk = deal.get("UF_CRM_1787204829")
+    margin = deal.get("UF_CRM_1787204885")
+
+    try:
+        weight = float(weight or 0)
+        dist = float(dist or 0)
+        weightk = float(weightk or 0)
+        distk = float(distk or 0)
+        margin = float(margin or 0)
+    except (ValueError, TypeError):
+        return jsonify({
+            "status": "ERROR",
+            "message": "Ошибка преобразования параметров логистики в числа",
+            "logistics": {
+                "weight": weight,
+                "dist": dist,
+                "weightk": weightk,
+                "distk": distk,
+                "margin": margin
+            }
+        }), 400
+
+    print("Logistics parameters:")
+    print(f"weight = {weight}")
+    print(f"dist = {dist}")
+    print(f"weightk = {weightk}")
+    print(f"distk = {distk}")
+    print(f"margin = {margin}")
+
+    # ---------------------------------------------------------
+    # Перебираем все товары
+    # ---------------------------------------------------------
+
+    calculated_products = []
+
+    for row in product_rows:
+
+        row_id = row.get("id")
+        product_id = row.get("productId")
+        product_name = row.get("productName")
+        quantity = row.get("quantity")
+
+        print("----------------------------------------")
+        print(f"Product row ID: {row_id}")
+        print(f"Product ID: {product_id}")
+        print(f"Product name: {product_name}")
+
+        if not product_id:
+            print("Product ID is empty. Skip.")
+
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "status": "ERROR",
+                "message": "У товарной позиции отсутствует productId"
+            })
+
+            continue
+
+        # -----------------------------------------------------
+        # Получаем товар из каталога
+        # -----------------------------------------------------
+
+        product_response = requests.post(
+            BITRIX_WEBHOOK_URL + "catalog.product.get",
+            json={
+                "id": int(product_id)
+            }
+        )
+
+        product_data = product_response.json()
+
+        if "error" in product_data:
+            print("ERROR getting product:")
+            print(product_data)
+
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "status": "ERROR",
+                "message": "Ошибка получения товара из каталога",
+                "bitrix_response": product_data
+            })
+
+            continue
+
+        product = product_data.get("result", {}).get("product", {})
+
+        if not product:
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "status": "ERROR",
+                "message": "Товар не найден в каталоге"
+            })
+
+            continue
+
+        # -----------------------------------------------------
+        # Определяем родительский товар
+        # -----------------------------------------------------
+
+        parent_id_data = product.get("parentId")
+
+        if isinstance(parent_id_data, dict):
+            parent_id = parent_id_data.get("value")
+        else:
+            parent_id = parent_id_data
+
+        if parent_id:
+            try:
+                parent_id = int(parent_id)
+            except (ValueError, TypeError):
+                calculated_products.append({
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "status": "ERROR",
+                    "message": "Некорректный parentId",
+                    "parent_id": parent_id
+                })
+
+                continue
+
+            # -------------------------------------------------
+            # Получаем родительский товар
+            # -------------------------------------------------
+
+            parent_response = requests.post(
+                BITRIX_WEBHOOK_URL + "catalog.product.get",
+                json={
+                    "id": parent_id
+                }
+            )
+
+            parent_data = parent_response.json()
+
+            if "error" in parent_data:
+                calculated_products.append({
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "status": "ERROR",
+                    "message": "Ошибка получения родительского товара",
+                    "parent_id": parent_id,
+                    "bitrix_response": parent_data
+                })
+
+                continue
+
+            price_product = parent_data.get(
+                "result", {}
+            ).get("product", {})
+
+            price_product_id = parent_id
+
+        else:
+            # Если родительского товара нет,
+            # пытаемся взять property53 у самого товара
+            price_product = product
+            price_product_id = int(product_id)
+
+        # -----------------------------------------------------
+        # Получаем "Цена в юанях" = property53
+        # -----------------------------------------------------
+
+        property_53 = price_product.get("property53")
+
+        if isinstance(property_53, dict):
+            price_yuan = property_53.get("value")
+        else:
+            price_yuan = property_53
+
+        if price_yuan is None or price_yuan == "":
+            print("CNY price is empty. Skip.")
+
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "parent_product_id": parent_id,
+                "price_product_id": price_product_id,
+                "status": "ERROR",
+                "message": "Не заполнено поле 'Цена в юанях'"
+            })
+
+            continue
+
+        try:
+            original_price = float(price_yuan)
+        except (ValueError, TypeError):
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "parent_product_id": parent_id,
+                "price_product_id": price_product_id,
+                "status": "ERROR",
+                "message": "Поле 'Цена в юанях' не является числом",
+                "price_yuan": price_yuan
+            })
+
+            continue
+
+        print(f"Price in CNY: {original_price}")
+
+        # -----------------------------------------------------
+        # Расчёт
+        # -----------------------------------------------------
+
+        logistics = (
+            weight * weightk
+            + dist * distk
+        )
+
+        price_before_margin = original_price + logistics
+
+        final_price = price_before_margin * (
+            1 + margin / 100
+        )
+
+        print(f"Logistics: {logistics}")
+        print(f"Price before margin: {price_before_margin}")
+        print(f"Final price: {final_price}")
+
+        # -----------------------------------------------------
+        # Обновляем цену товарной позиции сделки
+        # -----------------------------------------------------
+
+        update_response = requests.post(
+            BITRIX_WEBHOOK_URL + "crm.item.productrow.update",
+            json={
+                "id": row_id,
+                "fields": {
+                    "price": final_price
+                }
+            }
+        )
+
+        update_data = update_response.json()
+
+        if "error" in update_data:
+            print("ERROR updating product row:")
+            print(update_data)
+
+            calculated_products.append({
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "parent_product_id": parent_id,
+                "price_product_id": price_product_id,
+                "price_yuan": original_price,
+                "logistics": logistics,
+                "final_price": final_price,
+                "status": "ERROR",
+                "message": "Ошибка обновления цены товарной позиции",
+                "bitrix_response": update_data
+            })
+
+            continue
+
+        # -----------------------------------------------------
+        # Успешный результат
+        # -----------------------------------------------------
+
+        calculated_products.append({
+            "row_id": row_id,
+            "product_id": product_id,
+            "product_name": product_name,
+            "parent_product_id": parent_id,
+            "price_product_id": price_product_id,
+            "price_yuan": original_price,
+            "logistics": logistics,
+            "final_price": final_price,
+            "status": "OK"
+        })
+
+    # ---------------------------------------------------------
+    # Итог
+    # ---------------------------------------------------------
+
+    print("========================================")
+    print("CALCULATE CNY FINISHED")
+    print("========================================")
+
+    return jsonify({
+        "status": "OK",
+        "deal_id": deal_id,
+        "logistics": {
+            "weight": weight,
+            "dist": dist,
+            "weightk": weightk,
+            "distk": distk,
+            "margin": margin
+        },
+        "products": calculated_products
+    })
+
 # =========================================================
 # ROOT
 # =========================================================
