@@ -1,12 +1,12 @@
-def logistics_calculate_prepayment()
+def logistics_calculate_prepayment():
 
     product_name = 'Inverter 260-32 max'    # Столбец B
     product_quantity = 5                    # Столбец C
-    product_price_cny_per_one = 10.0        # Столбец D
+    product_price_cny_per_one = 51063        # Столбец D
     product_price_cny_total = (             # Столбец E
         product_quantity *
         product_price_cny_per_one)
-    cnyrub_rate = 10                        # Столбец F
+    cnyrub_rate = 13.91                        # Столбец F
     product_source_price_rub = (            # Столбец G
         product_price_cny_total *
         cnyrub_rate)
@@ -14,11 +14,13 @@ def logistics_calculate_prepayment()
     product_price_rub_after_exchange = (    # Столбец I
         product_source_price_rub /
         exchange_percent) - exchange_percent
-    product_package_weight = 20             # Столбец J
+    product_package_weight = 27             # Столбец J
 
-    shipment_per_1kg = 0.0                  # Столбец K =E28*C27
+
     shipment_e28 = 45                       # Ячейка E28 - откуда берутся данные?
-                                            # Ячейка C27 - курс юаня дублируется, брать из одного места?
+    shipment_per_1kg = (                    # Столбец K=E28*C27, C27 - курс юаня дублируется, брать из одного места?
+            shipment_e28 *
+            cnyrub_rate)
 
     shipment_china_to_izhevsk = (           # Столбец L
         shipment_per_1kg *
@@ -46,3 +48,6 @@ def logistics_calculate_prepayment()
         product_prefinal_price +
         nds_delta +
         income_tax_amount)
+    return round(product_final_price, 2)
+
+print(logistics_calculate_prepayment())
