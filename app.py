@@ -120,8 +120,9 @@ def test():
 # 1. Товарные позиции сделки
 # 2. Карточку каждого товара каталога
 # 3. iblockId товара
-# 4. Свойства каталога для соответствующего iblockId
-# 5. Значения propertyN у товара
+# 4. Все свойства соответствующего каталога
+# 5. Описание каждого propertyN
+# 6. Значение каждого propertyN у товара
 #
 # Цель:
 # определить системный код пользовательского поля
@@ -168,6 +169,7 @@ def products_test():
         if "error" in products_data:
 
             print("PRODUCT ROWS ERROR:")
+
             print(
                 products_data.get(
                     "error_description",
@@ -202,18 +204,29 @@ def products_test():
         print("Products found:", len(products))
 
         # =====================================================
-        # 2. Здесь будем хранить уже полученные свойства
+        # 2. Кэш свойств каталогов
         #
-        # Если несколько товаров находятся в одном iblock,
-        # второй раз свойства запрашивать не будем.
+        # Если несколько товаров принадлежат одному
+        # iblock, свойства получаем только один раз.
         # =====================================================
 
         properties_cache = {}
 
+        # =====================================================
+        # 3. Кэш описаний отдельных свойств
+        #
+        # Например:
+        #
+        # 49 -> результат catalog.productProperty.get
+        # 51 -> результат catalog.productProperty.get
+        # =====================================================
+
+        property_details_cache = {}
+
         result_products = []
 
         # =====================================================
-        # 3. Обрабатываем каждый товар
+        # 4. Обрабатываем товары сделки
         # =====================================================
 
         for product_row in products:
@@ -232,7 +245,7 @@ def products_test():
             catalog_error = None
 
             # =================================================
-            # 3.1. Проверяем PRODUCT_ID
+            # Проверяем PRODUCT_ID
             # =================================================
 
             if not product_id:
@@ -243,15 +256,19 @@ def products_test():
                     "product_row": product_row,
                     "catalog_product": None,
                     "catalog_error": {
-                        "message": "У товарной позиции отсутствует PRODUCT_ID"
+                        "message": (
+                            "У товарной позиции "
+                            "отсутствует PRODUCT_ID"
+                        )
                     },
+                    "iblock_id": None,
                     "product_properties": []
                 })
 
                 continue
 
             # =================================================
-            # 3.2. Получаем карточку товара каталога
+            # 5. Получаем карточку товара каталога
             # =================================================
 
             print(
@@ -291,6 +308,7 @@ def products_test():
                     "product_row": product_row,
                     "catalog_product": None,
                     "catalog_error": catalog_error,
+                    "iblock_id": None,
                     "product_properties": []
                 })
 
@@ -301,15 +319,13 @@ def products_test():
             )
 
             # =================================================
-            # 3.3. Проверяем структуру ответа
+            # 6. Проверяем структуру ответа
             # =================================================
 
-            if not isinstance(catalog_product, dict):
-
-                print(
-                    "ERROR: Некорректная структура "
-                    "catalog.product.get"
-                )
+            if not isinstance(
+                catalog_product,
+                dict
+            ):
 
                 result_products.append({
                     "product_row": product_row,
@@ -317,9 +333,10 @@ def products_test():
                     "catalog_error": {
                         "message": (
                             "Некорректная структура "
-                            "ответа catalog.product.get"
+                            "catalog.product.get"
                         )
                     },
+                    "iblock_id": None,
                     "product_properties": []
                 })
 
@@ -329,12 +346,10 @@ def products_test():
                 "product"
             )
 
-            if not isinstance(product_data, dict):
-
-                print(
-                    "ERROR: В ответе отсутствует "
-                    "объект product"
-                )
+            if not isinstance(
+                product_data,
+                dict
+            ):
 
                 result_products.append({
                     "product_row": product_row,
@@ -345,26 +360,26 @@ def products_test():
                             "объект product"
                         )
                     },
+                    "iblock_id": None,
                     "product_properties": []
                 })
 
                 continue
 
             # =================================================
-            # 3.4. Получаем iblockId
+            # 7. Получаем iblockId
             # =================================================
 
             iblock_id = product_data.get(
                 "iblockId"
             )
 
-            print("Iblock ID:", iblock_id)
+            print(
+                "Iblock ID:",
+                iblock_id
+            )
 
             if not iblock_id:
-
-                print(
-                    "ERROR: У товара отсутствует iblockId"
-                )
 
                 result_products.append({
                     "product_row": product_row,
@@ -380,29 +395,53 @@ def products_test():
 
                 continue
 
-            # =================================================
-            # 3.5. Получаем свойства каталога
-            #
-            # Используем cache, чтобы не делать повторный
-            # запрос для одинакового iblockId.
-            # =================================================
+            iblock_key = str(
+                iblock_id
+            )
 
-            iblock_key = str(iblock_id)
+            # =================================================
+            # 8. Получаем свойства каталога
+            #
+            # ВАЖНО:
+            # правильный параметр:
+            #
+            # filter[iblockId]
+            #
+            # а результат находится в:
+            #
+            # result.productProperties
+            # =================================================
 
             if iblock_key not in properties_cache:
 
                 print("----------------------------------------")
                 print(
-                    "Getting catalog properties "
+                    "Getting product properties "
                     "for iblock:",
                     iblock_id
                 )
 
-                properties_response = requests.get(
+                properties_response = requests.post(
                     BITRIX_WEBHOOK_URL
                     + "catalog.productProperty.list.json",
-                    params={
-                        "filter[iblockId]": iblock_id
+                    json={
+                        "select": [
+                            "id",
+                            "name",
+                            "iblockId",
+                            "code",
+                            "propertyType",
+                            "sort",
+                            "active",
+                            "multiple",
+                            "required"
+                        ],
+                        "filter": {
+                            "iblockId": int(iblock_id)
+                        },
+                        "order": {
+                            "id": "ASC"
+                        }
                     },
                     timeout=10
                 )
@@ -434,7 +473,10 @@ def products_test():
                             ),
                             "error_description": (
                                 properties_data.get(
-                                    "error_description"
+                                    "error_description",
+                                    properties_data.get(
+                                        "error"
+                                    )
                                 )
                             )
                         },
@@ -451,27 +493,30 @@ def products_test():
                     )
 
                     # =================================================
-                    # Обрабатываем возможные варианты структуры
+                    # Правильная структура Bitrix24:
+                    #
+                    # result:
+                    #     productProperties: [...]
                     # =================================================
 
                     if isinstance(
-                        properties_result,
-                        list
-                    ):
-
-                        properties = properties_result
-
-                    elif isinstance(
                         properties_result,
                         dict
                     ):
 
                         properties = (
                             properties_result.get(
-                                "properties",
+                                "productProperties",
                                 []
                             )
                         )
+
+                    elif isinstance(
+                        properties_result,
+                        list
+                    ):
+
+                        properties = properties_result
 
                     else:
 
@@ -483,15 +528,17 @@ def products_test():
                     }
 
             # =================================================
-            # 3.6. Берем свойства из cache
+            # 9. Получаем свойства из cache
             # =================================================
 
-            cached_properties = properties_cache.get(
-                iblock_key,
-                {
-                    "error": None,
-                    "properties": []
-                }
+            cached_properties = (
+                properties_cache.get(
+                    iblock_key,
+                    {
+                        "error": None,
+                        "properties": []
+                    }
+                )
             )
 
             catalog_properties = (
@@ -513,47 +560,7 @@ def products_test():
             )
 
             # =================================================
-            # 3.7. Форматируем список свойств
-            # =================================================
-
-            formatted_properties = []
-
-            for prop in catalog_properties:
-
-                if not isinstance(prop, dict):
-                    continue
-
-                property_id = prop.get(
-                    "id"
-                )
-
-                formatted_properties.append({
-                    "id": property_id,
-                    "property_key": (
-                        "property"
-                        + str(property_id)
-                        if property_id is not None
-                        else None
-                    ),
-                    "name": prop.get(
-                        "name"
-                    ),
-                    "code": prop.get(
-                        "code"
-                    ),
-                    "property_type": prop.get(
-                        "propertyType"
-                    ),
-                    "sort": prop.get(
-                        "sort"
-                    ),
-                    "active": prop.get(
-                        "active"
-                    )
-                })
-
-            # =================================================
-            # 3.8. Извлекаем propertyN из товара
+            # 10. Извлекаем propertyN из товара
             # =================================================
 
             product_property_values = {}
@@ -566,9 +573,18 @@ def products_test():
 
                     product_property_values[key] = value
 
+            print(
+                "Product property fields:"
+            )
+
+            print(
+                product_property_values
+            )
+
             # =================================================
-            # 3.9. Сопоставляем propertyN
-            # с описанием свойства
+            # 11. Для каждого propertyN получаем
+            #     подробную информацию через
+            #     catalog.productProperty.get
             # =================================================
 
             property_details = []
@@ -581,25 +597,152 @@ def products_test():
                     1
                 )
 
-                matching_property = None
+                # -------------------------------------------------
+                # Проверяем, что после "property" действительно ID
+                # -------------------------------------------------
 
-                for prop in formatted_properties:
+                if not property_id.isdigit():
 
-                    if str(
-                        prop.get("id")
-                    ) == str(property_id):
+                    continue
 
-                        matching_property = prop
-                        break
+                property_id_int = int(
+                    property_id
+                )
+
+                print("----------------------------------------")
+                print(
+                    "Getting property:",
+                    key
+                )
+                print(
+                    "Property ID:",
+                    property_id_int
+                )
+
+                # =================================================
+                # Используем cache
+                # =================================================
+
+                if property_id not in property_details_cache:
+
+                    property_response = requests.post(
+                        BITRIX_WEBHOOK_URL
+                        + "catalog.productProperty.get.json",
+                        json={
+                            "id": property_id_int
+                        },
+                        timeout=10
+                    )
+
+                    property_data = (
+                        property_response.json()
+                    )
+
+                    print(
+                        "Property get response:"
+                    )
+
+                    print(
+                        property_response.text
+                    )
+
+                    if "error" in property_data:
+
+                        property_details_cache[
+                            property_id
+                        ] = {
+                            "error": {
+                                "error": (
+                                    property_data.get(
+                                        "error"
+                                    )
+                                ),
+                                "error_description": (
+                                    property_data.get(
+                                        "error_description",
+                                        property_data.get(
+                                            "error"
+                                        )
+                                    )
+                                )
+                            },
+                            "property": None
+                        }
+
+                    else:
+
+                        property_result = (
+                            property_data.get(
+                                "result",
+                                {}
+                            )
+                        )
+
+                        if isinstance(
+                            property_result,
+                            dict
+                        ):
+
+                            property_object = (
+                                property_result.get(
+                                    "productProperty"
+                                )
+                            )
+
+                        else:
+
+                            property_object = None
+
+                        property_details_cache[
+                            property_id
+                        ] = {
+                            "error": None,
+                            "property": property_object
+                        }
+
+                # =================================================
+                # Получаем описание свойства
+                # =================================================
+
+                property_cache_data = (
+                    property_details_cache.get(
+                        property_id
+                    )
+                )
+
+                if property_cache_data:
+
+                    property_object = (
+                        property_cache_data.get(
+                            "property"
+                        )
+                    )
+
+                    property_error = (
+                        property_cache_data.get(
+                            "error"
+                        )
+                    )
+
+                else:
+
+                    property_object = None
+                    property_error = None
+
+                # =================================================
+                # Добавляем информацию о свойстве
+                # =================================================
 
                 property_details.append({
                     "property_key": key,
+                    "property_id": property_id_int,
                     "value": value,
-                    "property": matching_property
+                    "property": property_object,
+                    "property_error": property_error
                 })
 
             # =================================================
-            # 3.10. Добавляем товар в результат
+            # 12. Добавляем товар
             # =================================================
 
             result_products.append({
@@ -610,38 +753,36 @@ def products_test():
                 "catalog_properties_error": (
                     catalog_properties_error
                 ),
-                "catalog_properties": formatted_properties,
+                "catalog_properties": catalog_properties,
                 "product_properties": property_details
             })
 
         # =====================================================
-        # 4. Собираем уникальный список свойств всех iblock
+        # 13. Формируем общий список свойств
         # =====================================================
 
         all_catalog_properties = []
 
-        for iblock_key, cache_data in properties_cache.items():
+        for iblock_key, cache_data in (
+            properties_cache.items()
+        ):
 
             for prop in cache_data.get(
                 "properties",
                 []
             ):
 
-                if not isinstance(prop, dict):
-                    continue
+                if not isinstance(
+                    prop,
+                    dict
+                ):
 
-                property_id = prop.get(
-                    "id"
-                )
+                    continue
 
                 all_catalog_properties.append({
                     "iblock_id": iblock_key,
-                    "id": property_id,
-                    "property_key": (
-                        "property"
-                        + str(property_id)
-                        if property_id is not None
-                        else None
+                    "id": prop.get(
+                        "id"
                     ),
                     "name": prop.get(
                         "name"
@@ -657,11 +798,17 @@ def products_test():
                     ),
                     "active": prop.get(
                         "active"
+                    ),
+                    "multiple": prop.get(
+                        "multiple"
+                    ),
+                    "required": prop.get(
+                        "required"
                     )
                 })
 
         # =====================================================
-        # 5. Финальный результат
+        # 14. Финальный результат
         # =====================================================
 
         print("========================================")
