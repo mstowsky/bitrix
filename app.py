@@ -116,14 +116,13 @@ def test():
 # =========================================================
 # PRODUCTS TEST
 #
-# Получаем:
-# 1. Товарные позиции сделки
-# 2. PRODUCT_ID каждой позиции
-# 3. Сам товар из каталога
+# Получаем товарные позиции сделки,
+# затем получаем карточку каждого товара каталога
+# через catalog.product.get.
 #
 # Цель:
 # найти системный код пользовательского поля
-# "Закупочная цена"
+# "Закупочная цена".
 # =========================================================
 
 @app.route("/products-test", methods=["GET"])
@@ -165,15 +164,6 @@ def products_test():
 
         if "error" in products_data:
 
-            print("PRODUCT ROWS ERROR:")
-
-            print(
-                products_data.get(
-                    "error_description",
-                    products_data.get("error")
-                )
-            )
-
             return jsonify({
                 "status": "ERROR",
                 "message": "Ошибка получения товарных позиций",
@@ -199,11 +189,11 @@ def products_test():
 
         print("Products found:", len(products))
 
-        # =====================================================
-        # 2. Для каждого товара получаем сам товар каталога
-        # =====================================================
-
         result_products = []
+
+        # =====================================================
+        # 2. Обрабатываем каждый товар
+        # =====================================================
 
         for product_row in products:
 
@@ -217,49 +207,64 @@ def products_test():
             print("Product ID:", product_id)
             print("Product name:", product_name)
 
-            product_data = None
+            catalog_product = None
+            catalog_error = None
+
+            # =================================================
+            # 3. Получаем карточку товара
+            # =================================================
 
             if product_id:
 
-                print("Getting catalog product:", product_id)
+                print(
+                    "Getting catalog product:",
+                    product_id
+                )
 
-                product_response = requests.get(
+                catalog_response = requests.get(
                     BITRIX_WEBHOOK_URL
-                    + "crm.product.get.json",
+                    + "catalog.product.get.json",
                     params={
                         "id": product_id
                     },
                     timeout=10
                 )
 
-                product_data = product_response.json()
+                catalog_data = catalog_response.json()
 
                 print("Catalog product response:")
-                print(product_response.text)
+                print(catalog_response.text)
 
-                if "error" in product_data:
+                if "error" in catalog_data:
+
+                    catalog_error = {
+                        "error": catalog_data.get("error"),
+                        "error_description": catalog_data.get(
+                            "error_description"
+                        )
+                    }
 
                     print("CATALOG PRODUCT ERROR:")
+                    print(catalog_error)
 
-                    print(
-                        product_data.get(
-                            "error_description",
-                            product_data.get("error")
-                        )
+                else:
+
+                    catalog_product = catalog_data.get(
+                        "result"
                     )
+
+            # =================================================
+            # 4. Добавляем результат
+            # =================================================
 
             result_products.append({
                 "product_row": product_row,
-                "catalog_product": (
-                    product_data.get("result")
-                    if product_data
-                    and "error" not in product_data
-                    else None
-                )
+                "catalog_product": catalog_product,
+                "catalog_error": catalog_error
             })
 
         # =====================================================
-        # 3. Возвращаем всё для анализа
+        # 5. Возвращаем результат
         # =====================================================
 
         print("========================================")
