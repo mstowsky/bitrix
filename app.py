@@ -2277,6 +2277,7 @@ def product_fields_test():
 def product_property53_test():
     try:
         product_id = request.args.get("product_id")
+        value = request.args.get("value")
 
         if not product_id:
             return jsonify({
@@ -2284,23 +2285,146 @@ def product_property53_test():
                 "message": "Не указан параметр product_id"
             }), 400
 
+        if value is None:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не указан параметр value"
+            }), 400
+
         product_id = int(product_id)
 
-        # Получаем товар через API каталога
-        response = requests.post(
-            f"{BITRIX_WEBHOOK_URL}catalog.product.get",
+        try:
+            value = float(value)
+        except ValueError:
+            return jsonify({
+                "status": "ERROR",
+                "message": "value должен быть числом"
+            }), 400
+
+        # ---------------------------------------------------------
+        # Функция получения товара
+        # ---------------------------------------------------------
+        def get_product():
+            response = requests.post(
+                f"{BITRIX_WEBHOOK_URL}catalog.product.get",
+                json={
+                    "id": product_id
+                },
+                timeout=30
+            )
+
+            return response.json()
+
+        # ---------------------------------------------------------
+        # 1. Получаем товар ДО изменения
+        # ---------------------------------------------------------
+        before_data = get_product()
+
+        if "error" in before_data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не удалось получить товар",
+                "details": before_data
+            }), 400
+
+        before_product = (
+            before_data
+            .get("result", {})
+            .get("product", {})
+        )
+
+        if not before_product:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Товар не найден",
+                "product_id": product_id
+            }), 404
+
+        before_value = before_product.get("property53")
+
+        # ---------------------------------------------------------
+        # 2. Записываем PROPERTY_53
+        # ---------------------------------------------------------
+        update_response = requests.post(
+            f"{BITRIX_WEBHOOK_URL}catalog.product.update",
             json={
-                "id": product_id
+                "id": product_id,
+                "fields": {
+                    "PROPERTY_53": value
+                }
             },
             timeout=30
         )
 
-        data = response.json()
+        update_data = update_response.json()
+
+        # ---------------------------------------------------------
+        # 3. Получаем товар после изменения
+        # ---------------------------------------------------------
+        after_data = get_product()
+
+        if "error" in after_data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не удалось получить товар после изменения",
+                "update_response": update_data,
+                "details": after_data
+            }), 500
+
+        after_product = (
+            after_data
+            .get("result", {})
+            .get("product", {})
+        )
+
+        after_value = after_product.get("property53")
+
+        # ---------------------------------------------------------
+        # 4. Извлекаем фактические значения
+        # ---------------------------------------------------------
+        def extract_value(raw):
+            if isinstance(raw, dict):
+                return raw.get("value")
+
+            return raw
+
+        before_extracted = extract_value(before_value)
+        after_extracted = extract_value(after_value)
+
+        # ---------------------------------------------------------
+        # 5. Проверяем результат
+        # ---------------------------------------------------------
+        write_success = (
+            str(after_extracted) == str(value)
+        )
 
         return jsonify({
-            "status": "OK",
+            "status": "OK" if write_success else "WARNING",
+
             "product_id": product_id,
-            "api_response": data
+
+            "property": {
+                "key": "PROPERTY_53",
+                "api_key": "property53",
+                "name": "Цена в юанях",
+                "type": "N"
+            },
+
+            "before": {
+                "raw": before_value,
+                "extracted": before_extracted
+            },
+
+            "written_value": value,
+
+            "after": {
+                "raw": after_value,
+                "extracted": after_extracted
+            },
+
+            "write_success": write_success,
+
+            "update_response": update_data
         })
 
     except ValueError:
