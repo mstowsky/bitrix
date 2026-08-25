@@ -2180,6 +2180,99 @@ def product_property_test():
             "details": str(e)
         }), 500
 
+@app.route("/product-fields-test", methods=["GET"])
+def product_fields_test():
+    try:
+        product_id = request.args.get("product_id")
+
+        if not product_id:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не указан параметр product_id"
+            }), 400
+
+        product_id = int(product_id)
+
+        # ---------------------------------------------------------
+        # 1. Получаем сам товар
+        # ---------------------------------------------------------
+        product_response = requests.get(
+            f"{BITRIX_WEBHOOK_URL}crm.product.get",
+            params={
+                "id": product_id
+            },
+            timeout=30
+        )
+
+        product_data = product_response.json()
+
+        # ---------------------------------------------------------
+        # 2. Получаем поля метода crm.product
+        # ---------------------------------------------------------
+        fields_response = requests.get(
+            f"{BITRIX_WEBHOOK_URL}crm.product.fields",
+            timeout=30
+        )
+
+        fields_data = fields_response.json()
+
+        # ---------------------------------------------------------
+        # 3. Получаем информацию о родительском товаре/вариации
+        # ---------------------------------------------------------
+        parent_id = None
+
+        product = product_data.get("result")
+
+        if isinstance(product, dict):
+            parent = product.get("parentId")
+
+            if isinstance(parent, dict):
+                parent_id = parent.get("value")
+            elif parent:
+                parent_id = parent
+
+        parent_data = None
+
+        if parent_id:
+            parent_response = requests.get(
+                f"{BITRIX_WEBHOOK_URL}crm.product.get",
+                params={
+                    "id": parent_id
+                },
+                timeout=30
+            )
+
+            parent_data = parent_response.json()
+
+        # ---------------------------------------------------------
+        # 4. Возвращаем всё диагностически
+        # ---------------------------------------------------------
+        return jsonify({
+            "status": "OK",
+            "product_id": product_id,
+
+            "product": product_data,
+
+            "product_fields": fields_data,
+
+            "parent_id": parent_id,
+
+            "parent_product": parent_data
+        })
+
+    except ValueError:
+        return jsonify({
+            "status": "ERROR",
+            "message": "product_id должен быть числом"
+        }), 400
+
+    except Exception as e:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Внутренняя ошибка сервера",
+            "details": str(e)
+        }), 500
+
 # =========================================================
 # ROOT
 # =========================================================
