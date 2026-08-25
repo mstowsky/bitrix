@@ -48,10 +48,6 @@ def send_success_notification(deal_id, deal_title, assigned_by_id):
         print("Notification response:")
         print(notification_response.text)
 
-        # =====================================================
-        # Проверяем ошибку Битрикс24
-        # =====================================================
-
         if "error" in notification_data:
 
             print("NOTIFICATION ERROR:")
@@ -119,6 +115,15 @@ def test():
 
 # =========================================================
 # PRODUCTS TEST
+#
+# Получаем:
+# 1. Товарные позиции сделки
+# 2. PRODUCT_ID каждой позиции
+# 3. Сам товар из каталога
+#
+# Цель:
+# найти системный код пользовательского поля
+# "Закупочная цена"
 # =========================================================
 
 @app.route("/products-test", methods=["GET"])
@@ -140,7 +145,11 @@ def products_test():
         print("Deal ID:", deal_id)
         print("========================================")
 
-        response = requests.get(
+        # =====================================================
+        # 1. Получаем товарные позиции сделки
+        # =====================================================
+
+        products_response = requests.get(
             BITRIX_WEBHOOK_URL
             + "crm.deal.productrows.get.json",
             params={
@@ -149,51 +158,119 @@ def products_test():
             timeout=10
         )
 
-        data = response.json()
+        products_data = products_response.json()
 
-        print("Bitrix response:")
-        print(response.text)
+        print("Product rows response:")
+        print(products_response.text)
 
-        # =====================================================
-        # Проверяем ошибку Битрикс24
-        # =====================================================
+        if "error" in products_data:
 
-        if "error" in data:
-
-            print("PRODUCTS TEST ERROR:")
+            print("PRODUCT ROWS ERROR:")
 
             print(
-                data.get(
+                products_data.get(
                     "error_description",
-                    data.get("error")
+                    products_data.get("error")
                 )
             )
 
             return jsonify({
                 "status": "ERROR",
                 "message": "Ошибка получения товарных позиций",
-                "details": data.get(
+                "details": products_data.get(
                     "error_description",
-                    data.get("error")
+                    products_data.get("error")
                 )
             }), 400
 
-        products = data.get(
+        products = products_data.get(
             "result",
             []
         )
 
+        if not products:
+
+            return jsonify({
+                "status": "OK",
+                "deal_id": deal_id,
+                "products_count": 0,
+                "products": []
+            }), 200
+
         print("Products found:", len(products))
 
         # =====================================================
-        # Возвращаем полный ответ товарных строк
+        # 2. Для каждого товара получаем сам товар каталога
         # =====================================================
+
+        result_products = []
+
+        for product_row in products:
+
+            row_id = product_row.get("ID")
+            product_id = product_row.get("PRODUCT_ID")
+            product_name = product_row.get("PRODUCT_NAME")
+
+            print("----------------------------------------")
+            print("Product row:")
+            print("Row ID:", row_id)
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+
+            product_data = None
+
+            if product_id:
+
+                print("Getting catalog product:", product_id)
+
+                product_response = requests.get(
+                    BITRIX_WEBHOOK_URL
+                    + "crm.product.get.json",
+                    params={
+                        "id": product_id
+                    },
+                    timeout=10
+                )
+
+                product_data = product_response.json()
+
+                print("Catalog product response:")
+                print(product_response.text)
+
+                if "error" in product_data:
+
+                    print("CATALOG PRODUCT ERROR:")
+
+                    print(
+                        product_data.get(
+                            "error_description",
+                            product_data.get("error")
+                        )
+                    )
+
+            result_products.append({
+                "product_row": product_row,
+                "catalog_product": (
+                    product_data.get("result")
+                    if product_data
+                    and "error" not in product_data
+                    else None
+                )
+            })
+
+        # =====================================================
+        # 3. Возвращаем всё для анализа
+        # =====================================================
+
+        print("========================================")
+        print("PRODUCTS TEST FINISHED")
+        print("========================================")
 
         return jsonify({
             "status": "OK",
             "deal_id": deal_id,
-            "products_count": len(products),
-            "products": products
+            "products_count": len(result_products),
+            "products": result_products
         }), 200
 
     except requests.RequestException as e:
@@ -741,8 +818,6 @@ def calculate_deal():
 
         update_results = []
 
-        # Здесь храним только товары,
-        # которые уже успешно изменили.
         updated_products = []
 
         update_error = None
@@ -826,7 +901,7 @@ def calculate_deal():
                 break
 
             # =================================================
-            # Проверяем, что цена действительно изменилась
+            # Проверяем фактическую цену
             # =================================================
 
             try:
@@ -888,11 +963,6 @@ def calculate_deal():
                 break
 
             print("Price verification: OK")
-
-            # =================================================
-            # Обновление успешно
-            # =================================================
-
             print("Update: OK")
 
             updated_products.append(product)
@@ -912,10 +982,6 @@ def calculate_deal():
             print("CALCULATE DEAL: SUCCESS")
             print("All prices updated successfully")
             print("========================================")
-
-            # =================================================
-            # Отправляем уведомление ответственному
-            # =================================================
 
             notification_sent = send_success_notification(
                 deal_id,
@@ -950,9 +1016,7 @@ def calculate_deal():
             }, 200
 
         # =====================================================
-        # ОШИБКА ОБНОВЛЕНИЯ
-        #
-        # Запускаем ROLLBACK
+        # ОШИБКА ОБНОВЛЕНИЯ — ROLLBACK
         # =====================================================
 
         print("========================================")
@@ -961,11 +1025,6 @@ def calculate_deal():
         print("========================================")
 
         rollback_results = []
-
-        # Откатываем только те товары,
-        # которые были успешно обновлены.
-        #
-        # reversed() — в обратном порядке.
 
         for product in reversed(updated_products):
 
@@ -997,10 +1056,6 @@ def calculate_deal():
                 print("Rollback response:")
                 print(rollback_response.text)
 
-                # =================================================
-                # Проверяем ошибку Битрикс24
-                # =================================================
-
                 if "error" in rollback_data:
 
                     rollback_error = rollback_data.get(
@@ -1020,10 +1075,6 @@ def calculate_deal():
                     })
 
                     continue
-
-                # =================================================
-                # Проверяем фактическую цену после rollback
-                # =================================================
 
                 try:
 
