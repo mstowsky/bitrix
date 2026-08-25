@@ -2276,22 +2276,31 @@ def product_fields_test():
 @app.route("/product-property53-test", methods=["GET"])
 def product_property53_test():
     try:
+        # ---------------------------------------------------------
+        # Получаем параметры
+        # ---------------------------------------------------------
         product_id = request.args.get("product_id")
         value = request.args.get("value")
 
         if not product_id:
             return jsonify({
                 "status": "ERROR",
-                "message": "Не указан параметр product_id"
+                "message": "Не указан product_id"
             }), 400
 
         if value is None:
             return jsonify({
                 "status": "ERROR",
-                "message": "Не указан параметр value"
+                "message": "Не указан value"
             }), 400
 
-        product_id = int(product_id)
+        try:
+            product_id = int(product_id)
+        except ValueError:
+            return jsonify({
+                "status": "ERROR",
+                "message": "product_id должен быть числом"
+            }), 400
 
         try:
             value = float(value)
@@ -2302,120 +2311,140 @@ def product_property53_test():
             }), 400
 
         # ---------------------------------------------------------
-        # Функция получения товара
+        # Вспомогательная функция для вызова Bitrix REST
         # ---------------------------------------------------------
-        def get_product():
+        def bitrix_call(method, params):
             response = requests.post(
-                f"{BITRIX_WEBHOOK_URL}catalog.product.get",
-                json={
-                    "id": product_id
-                },
+                BITRIX_WEBHOOK_URL + method,
+                json=params,
                 timeout=30
             )
 
+            response.raise_for_status()
             return response.json()
 
         # ---------------------------------------------------------
-        # 1. Получаем товар ДО изменения
+        # 1. Читаем товар ДО изменения
         # ---------------------------------------------------------
-        before_data = get_product()
+        before_response = bitrix_call(
+            "catalog.product.get",
+            {
+                "id": product_id
+            }
+        )
 
-        if "error" in before_data:
+        if "error" in before_response:
             return jsonify({
                 "status": "ERROR",
                 "message": "Не удалось получить товар",
-                "details": before_data
-            }), 400
+                "details": before_response
+            }), 500
 
         before_product = (
-            before_data
+            before_response
             .get("result", {})
-            .get("product", {})
+            .get("product")
         )
 
         if not before_product:
             return jsonify({
                 "status": "ERROR",
                 "message": "Товар не найден",
-                "product_id": product_id
+                "details": before_response
             }), 404
 
         before_value = before_product.get("property53")
 
         # ---------------------------------------------------------
-        # 2. Записываем PROPERTY_53
+        # 2. Обновляем PROPERTY_53
+        #
+        # ВАЖНО:
+        # catalog.product.update должен получить именно
+        # PROPERTY_53 внутри объекта fields.
         # ---------------------------------------------------------
-        update_response = requests.post(
-            f"{BITRIX_WEBHOOK_URL}catalog.product.update",
-            json={
+        update_response = bitrix_call(
+            "catalog.product.update",
+            {
                 "id": product_id,
                 "fields": {
                     "PROPERTY_53": value
                 }
-            },
-            timeout=30
+            }
         )
 
-        update_data = update_response.json()
-
         # ---------------------------------------------------------
-        # 3. Получаем товар после изменения
+        # 3. Читаем товар повторно
         # ---------------------------------------------------------
-        after_data = get_product()
+        after_response = bitrix_call(
+            "catalog.product.get",
+            {
+                "id": product_id
+            }
+        )
 
-        if "error" in after_data:
+        if "error" in after_response:
             return jsonify({
-                "status": "ERROR",
-                "message": "Не удалось получить товар после изменения",
-                "update_response": update_data,
-                "details": after_data
-            }), 500
+                "status": "WARNING",
+                "message": "Товар обновлен, но не удалось проверить результат",
+                "product_id": product_id,
+                "update_response": update_response,
+                "before": before_value
+            })
 
         after_product = (
-            after_data
+            after_response
             .get("result", {})
-            .get("product", {})
+            .get("product")
         )
+
+        if not after_product:
+            return jsonify({
+                "status": "WARNING",
+                "message": "Не удалось получить товар после обновления",
+                "product_id": product_id,
+                "update_response": update_response
+            })
 
         after_value = after_product.get("property53")
 
         # ---------------------------------------------------------
-        # 4. Извлекаем фактические значения
+        # 4. Определяем успешность записи
         # ---------------------------------------------------------
         def extract_value(raw):
             if isinstance(raw, dict):
                 return raw.get("value")
-
             return raw
 
         before_extracted = extract_value(before_value)
         after_extracted = extract_value(after_value)
 
-        # ---------------------------------------------------------
-        # 5. Проверяем результат
-        # ---------------------------------------------------------
         write_success = (
             str(after_extracted) == str(value)
         )
 
+        # ---------------------------------------------------------
+        # 5. Возвращаем подробный результат
+        # ---------------------------------------------------------
         return jsonify({
             "status": "OK" if write_success else "WARNING",
 
             "product_id": product_id,
 
             "property": {
+                "name": "Цена в юанях",
                 "key": "PROPERTY_53",
                 "api_key": "property53",
-                "name": "Цена в юанях",
                 "type": "N"
             },
+
+            "requested_value": value,
 
             "before": {
                 "raw": before_value,
                 "extracted": before_extracted
             },
 
-            "written_value": value,
+            "update_response": update_response,
 
             "after": {
                 "raw": after_value,
@@ -2424,14 +2453,11 @@ def product_property53_test():
 
             "write_success": write_success,
 
-            "update_response": update_data
+            "debug": {
+                "before_product": before_product,
+                "after_product": after_product
+            }
         })
-
-    except ValueError:
-        return jsonify({
-            "status": "ERROR",
-            "message": "product_id должен быть числом"
-        }), 400
 
     except Exception as e:
         return jsonify({
