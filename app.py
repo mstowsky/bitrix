@@ -2291,7 +2291,6 @@ def product_property53_test():
             "message": "product_id должен быть числом"
         }), 400
 
-    # Получаем товар из каталога
     response = requests.post(
         BITRIX_WEBHOOK_URL + "catalog.product.get",
         json={
@@ -2301,7 +2300,6 @@ def product_property53_test():
 
     data = response.json()
 
-    # Проверяем ошибку Bitrix24
     if "error" in data:
         return jsonify({
             "status": "ERROR",
@@ -2311,15 +2309,16 @@ def product_property53_test():
 
     product = data.get("result", {}).get("product", {})
 
-    # Получаем свойство PROPERTY_53
-    property_53 = product.get("PROPERTY_53")
+    # Свойство "Цена в юанях" имеет ID 53
+    property_53 = product.get("property53")
 
     return jsonify({
         "status": "OK",
         "product_id": product_id,
-        "property_code": "PROPERTY_53",
+        "property_id": 53,
         "property_name": "Цена в юанях",
-        "value": property_53
+        "value": property_53,
+        "product": product
     })
 
 @app.route("/product-purchase-price-test", methods=["GET"])
