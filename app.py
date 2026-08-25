@@ -2291,6 +2291,13 @@ def product_property53_test():
             "message": "product_id должен быть числом"
         }), 400
 
+    result = {
+        "status": "OK",
+        "requested_product_id": product_id,
+        "products": []
+    }
+
+    # Получаем исходный товар
     response = requests.post(
         BITRIX_WEBHOOK_URL + "catalog.product.get",
         json={
@@ -2303,23 +2310,49 @@ def product_property53_test():
     if "error" in data:
         return jsonify({
             "status": "ERROR",
-            "product_id": product_id,
             "bitrix_response": data
         }), 400
 
     product = data.get("result", {}).get("product", {})
 
-    # Свойство "Цена в юанях" имеет ID 53
-    property_53 = product.get("property53")
-
-    return jsonify({
-        "status": "OK",
-        "product_id": product_id,
-        "property_id": 53,
-        "property_name": "Цена в юанях",
-        "value": property_53,
-        "product": product
+    result["products"].append({
+        "product_id": product.get("id"),
+        "name": product.get("name"),
+        "parent_id": product.get("parentId"),
+        "property53": product.get("property53"),
+        "property51": product.get("property51")
     })
+
+    # Получаем родительский товар
+    parent_id_data = product.get("parentId")
+
+    if isinstance(parent_id_data, dict):
+        parent_id = parent_id_data.get("value")
+    else:
+        parent_id = parent_id_data
+
+    if parent_id:
+        parent_response = requests.post(
+            BITRIX_WEBHOOK_URL + "catalog.product.get",
+            json={
+                "id": int(parent_id)
+            }
+        )
+
+        parent_data = parent_response.json()
+
+        if "error" not in parent_data:
+            parent_product = parent_data.get("result", {}).get("product", {})
+
+            result["products"].append({
+                "product_id": parent_product.get("id"),
+                "name": parent_product.get("name"),
+                "parent_id": parent_product.get("parentId"),
+                "property53": parent_product.get("property53"),
+                "property51": parent_product.get("property51")
+            })
+
+    return jsonify(result)
 
 @app.route("/product-purchase-price-test", methods=["GET"])
 def product_purchase_price_test():
