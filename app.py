@@ -116,13 +116,14 @@ def test():
 # =========================================================
 # PRODUCTS TEST
 #
-# Получаем товарные позиции сделки,
-# затем получаем карточку каждого товара каталога
-# через catalog.product.get.
+# Получаем:
+# 1. Товарные позиции сделки
+# 2. Карточку каждого товара каталога
+# 3. Список свойств товаров каталога
 #
 # Цель:
-# найти системный код пользовательского поля
-# "Закупочная цена".
+# определить системный propertyN пользовательского поля
+# "Закупочная цена"
 # =========================================================
 
 @app.route("/products-test", methods=["GET"])
@@ -164,6 +165,15 @@ def products_test():
 
         if "error" in products_data:
 
+            print("PRODUCT ROWS ERROR:")
+
+            print(
+                products_data.get(
+                    "error_description",
+                    products_data.get("error")
+                )
+            )
+
             return jsonify({
                 "status": "ERROR",
                 "message": "Ошибка получения товарных позиций",
@@ -184,16 +194,127 @@ def products_test():
                 "status": "OK",
                 "deal_id": deal_id,
                 "products_count": 0,
+                "properties": [],
                 "products": []
             }), 200
 
         print("Products found:", len(products))
 
-        result_products = []
+        # =====================================================
+        # 2. Получаем список свойств товаров каталога
+        # =====================================================
+
+        print("----------------------------------------")
+        print("Getting catalog product properties")
+
+        properties_response = requests.get(
+            BITRIX_WEBHOOK_URL
+            + "catalog.productProperty.list.json",
+            params={
+                "select[]": [
+                    "id",
+                    "name",
+                    "code",
+                    "propertyType",
+                    "sort",
+                    "active"
+                ]
+            },
+            timeout=10
+        )
+
+        properties_data = properties_response.json()
+
+        print("Product properties response:")
+        print(properties_response.text)
+
+        if "error" in properties_data:
+
+            print("PRODUCT PROPERTIES ERROR:")
+
+            print(
+                properties_data.get(
+                    "error_description",
+                    properties_data.get("error")
+                )
+            )
+
+            return jsonify({
+                "status": "ERROR",
+                "message": (
+                    "Ошибка получения свойств "
+                    "товаров каталога"
+                ),
+                "details": properties_data.get(
+                    "error_description",
+                    properties_data.get("error")
+                )
+            }), 400
 
         # =====================================================
-        # 2. Обрабатываем каждый товар
+        # Структура результата может содержать result
         # =====================================================
+
+        properties_result = properties_data.get(
+            "result",
+            {}
+        )
+
+        # Если result сразу является списком
+        if isinstance(properties_result, list):
+
+            properties = properties_result
+
+        # Если result содержит properties
+        elif isinstance(properties_result, dict):
+
+            properties = properties_result.get(
+                "properties",
+                []
+            )
+
+        else:
+
+            properties = []
+
+        print(
+            "Catalog product properties found:",
+            len(properties)
+        )
+
+        # =====================================================
+        # 3. Подготавливаем удобный список свойств
+        #
+        # Нам особенно интересны свойства, которые
+        # соответствуют property49, property51 и т.д.
+        # =====================================================
+
+        formatted_properties = []
+
+        for prop in properties:
+
+            formatted_properties.append({
+                "id": prop.get("id"),
+                "property_key": (
+                    "property"
+                    + str(prop.get("id"))
+                    if prop.get("id") is not None
+                    else None
+                ),
+                "name": prop.get("name"),
+                "code": prop.get("code"),
+                "property_type": prop.get(
+                    "propertyType"
+                ),
+                "sort": prop.get("sort"),
+                "active": prop.get("active")
+            })
+
+        # =====================================================
+        # 4. Получаем карточку каждого товара
+        # =====================================================
+
+        result_products = []
 
         for product_row in products:
 
@@ -211,7 +332,7 @@ def products_test():
             catalog_error = None
 
             # =================================================
-            # 3. Получаем карточку товара
+            # Получаем карточку товара
             # =================================================
 
             if product_id:
@@ -238,7 +359,9 @@ def products_test():
                 if "error" in catalog_data:
 
                     catalog_error = {
-                        "error": catalog_data.get("error"),
+                        "error": catalog_data.get(
+                            "error"
+                        ),
                         "error_description": catalog_data.get(
                             "error_description"
                         )
@@ -254,17 +377,82 @@ def products_test():
                     )
 
             # =================================================
-            # 4. Добавляем результат
+            # 5. Вынимаем именно propertyN из товара
+            #
+            # catalog.product.get возвращает:
+            #
+            # result:
+            #   product:
+            #       property49
+            #       property51
+            #       ...
+            # =================================================
+
+            product_properties = {}
+
+            if (
+                isinstance(catalog_product, dict)
+                and isinstance(
+                    catalog_product.get("product"),
+                    dict
+                )
+            ):
+
+                product_data = catalog_product.get(
+                    "product"
+                )
+
+                for key, value in product_data.items():
+
+                    if key.startswith("property"):
+
+                        product_properties[key] = value
+
+            # =================================================
+            # 6. Сопоставляем propertyN
+            # с названиями свойств
+            # =================================================
+
+            property_details = []
+
+            for key, value in product_properties.items():
+
+                property_id = key.replace(
+                    "property",
+                    "",
+                    1
+                )
+
+                matching_property = None
+
+                for prop in formatted_properties:
+
+                    if str(
+                        prop.get("id")
+                    ) == str(property_id):
+
+                        matching_property = prop
+                        break
+
+                property_details.append({
+                    "property_key": key,
+                    "value": value,
+                    "property": matching_property
+                })
+
+            # =================================================
+            # 7. Добавляем результат товара
             # =================================================
 
             result_products.append({
                 "product_row": product_row,
                 "catalog_product": catalog_product,
-                "catalog_error": catalog_error
+                "catalog_error": catalog_error,
+                "product_properties": property_details
             })
 
         # =====================================================
-        # 5. Возвращаем результат
+        # 8. Финальный результат
         # =====================================================
 
         print("========================================")
@@ -275,8 +463,13 @@ def products_test():
             "status": "OK",
             "deal_id": deal_id,
             "products_count": len(result_products),
+            "catalog_properties": formatted_properties,
             "products": result_products
         }), 200
+
+    # =========================================================
+    # Ошибка соединения
+    # =========================================================
 
     except requests.RequestException as e:
 
@@ -289,6 +482,10 @@ def products_test():
             "details": str(e)
         }), 502
 
+    # =========================================================
+    # Ошибка JSON
+    # =========================================================
+
     except ValueError as e:
 
         print("PRODUCTS TEST RESPONSE ERROR:")
@@ -299,6 +496,10 @@ def products_test():
             "message": "Битрикс24 вернул некорректный JSON",
             "details": str(e)
         }), 500
+
+    # =========================================================
+    # Непредвиденная ошибка
+    # =========================================================
 
     except Exception as e:
 
