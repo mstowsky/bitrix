@@ -2442,6 +2442,42 @@ def product_purchase_price_test():
             "details": str(e)
         }), 500
 
+@app.route("/product-property-value-test", methods=["GET"])
+def product_property_value_test():
+    product_id = request.args.get("product_id")
+
+    if not product_id:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Не указан product_id"
+        }), 400
+
+    try:
+        product_id = int(product_id)
+    except ValueError:
+        return jsonify({
+            "status": "ERROR",
+            "message": "product_id должен быть числом"
+        }), 400
+
+    response = requests.post(
+        BITRIX_WEBHOOK_URL + "catalog.productPropertyValue.get",
+        json={
+            "productId": product_id,
+            "propertyId": 53
+        }
+    )
+
+    data = response.json()
+
+    return jsonify({
+        "status": "OK",
+        "product_id": product_id,
+        "property_id": 53,
+        "property_name": "Цена в юанях",
+        "bitrix_response": data
+    })
+
 # =========================================================
 # ROOT
 # =========================================================
