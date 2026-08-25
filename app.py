@@ -1879,7 +1879,6 @@ def product_property_test():
         }), 400
 
     try:
-
         product_id = int(product_id)
         value = float(value)
 
@@ -1978,7 +1977,7 @@ def product_property_test():
             }), 400
 
         # =====================================================
-        # 3. Снова получаем товар
+        # 3. Получаем товар повторно
         # =====================================================
 
         after_response = requests.post(
@@ -2021,29 +2020,113 @@ def product_property_test():
         )
 
         # =====================================================
-        # 4. Финальный результат
+        # 4. Определяем реальное значение
+        #
+        # Пока НИЧЕГО не преобразуем через float(),
+        # чтобы увидеть реальную структуру Bitrix24.
         # =====================================================
 
-        success = (
-            str(after_value) == str(value)
-            or
-            (
-                after_value is not None
-                and
-                float(after_value) == float(value)
+        if isinstance(after_value, dict):
+
+            # Возможные варианты структуры:
+            #
+            # {"value": 360}
+            # {"VALUE": 360}
+            # {"value": {"value": 360}}
+            #
+            # Поэтому пытаемся найти значение рекурсивно.
+
+            def extract_value(obj):
+
+                if isinstance(obj, dict):
+
+                    if "value" in obj:
+                        return extract_value(
+                            obj["value"]
+                        )
+
+                    if "VALUE" in obj:
+                        return extract_value(
+                            obj["VALUE"]
+                        )
+
+                    return None
+
+                if isinstance(obj, list):
+
+                    if len(obj) == 1:
+                        return extract_value(
+                            obj[0]
+                        )
+
+                    return None
+
+                return obj
+
+            extracted_after_value = extract_value(
+                after_value
             )
-        )
+
+        else:
+
+            extracted_after_value = after_value
+
+        # =====================================================
+        # 5. Аналогично разбираем старое значение
+        # =====================================================
+
+        if isinstance(before_value, dict):
+
+            extracted_before_value = extract_value(
+                before_value
+            )
+
+        else:
+
+            extracted_before_value = before_value
+
+        # =====================================================
+        # 6. Проверяем результат
+        # =====================================================
+
+        write_success = False
+
+        try:
+
+            if extracted_after_value is not None:
+
+                write_success = (
+                    float(extracted_after_value)
+                    ==
+                    float(value)
+                )
+
+        except (TypeError, ValueError):
+
+            write_success = False
+
+        # =====================================================
+        # 7. Вывод
+        # =====================================================
 
         print("========================================")
         print("PROPERTY TEST RESULT")
-        print("Before:", before_value)
+        print("Before raw:", before_value)
+        print(
+            "Before extracted:",
+            extracted_before_value
+        )
         print("Written:", value)
-        print("After:", after_value)
-        print("Success:", success)
+        print("After raw:", after_value)
+        print(
+            "After extracted:",
+            extracted_after_value
+        )
+        print("Success:", write_success)
         print("========================================")
 
         return jsonify({
-            "status": "OK" if success else "ERROR",
+            "status": "OK",
             "product_id": product_id,
             "property": {
                 "id": 51,
@@ -2052,10 +2135,16 @@ def product_property_test():
                 "name": "Тестовое поле",
                 "type": "N"
             },
-            "before_value": before_value,
+            "before": {
+                "raw": before_value,
+                "extracted": extracted_before_value
+            },
             "written_value": value,
-            "after_value": after_value,
-            "write_success": success
+            "after": {
+                "raw": after_value,
+                "extracted": extracted_after_value
+            },
+            "write_success": write_success
         }), 200
 
     except requests.RequestException as e:
