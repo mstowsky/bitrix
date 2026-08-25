@@ -3,7 +3,6 @@ import os
 import requests
 from datetime import datetime, timedelta
 
-
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
 
@@ -15,7 +14,6 @@ app = Flask(__name__)
 # =========================================================
 
 def send_success_notification(deal_id, deal_title, assigned_by_id):
-
     if not assigned_by_id:
         print("NOTIFICATION ERROR:")
         print("Не указан ASSIGNED_BY_ID")
@@ -49,7 +47,6 @@ def send_success_notification(deal_id, deal_title, assigned_by_id):
         print(notification_response.text)
 
         if "error" in notification_data:
-
             print("NOTIFICATION ERROR:")
 
             print(
@@ -97,7 +94,6 @@ def send_success_notification(deal_id, deal_title, assigned_by_id):
 
 @app.route("/test", methods=["POST", "GET"])
 def test():
-
     data = request.get_json(silent=True)
 
     print("Got a request from Bitrix24:")
@@ -107,10 +103,11 @@ def test():
         "status": "OK",
         "message": "Answer is OK + "
                    + (datetime.now() + timedelta(hours=4)).strftime(
-                       "%d.%m.%Y %H:%M:%S"
-                   ),
+            "%d.%m.%Y %H:%M:%S"
+        ),
         "received": data
     })
+
 
 # =========================================================
 # CALCULATE DEAL
@@ -118,7 +115,6 @@ def test():
 
 @app.route("/calculate-deal", methods=["POST"])
 def calculate_deal():
-
     # =========================================================
     # 1. Получаем JSON
     # =========================================================
@@ -126,7 +122,6 @@ def calculate_deal():
     data = request.get_json(silent=True)
 
     if not data:
-
         print("ERROR: Не получен JSON")
 
         return {
@@ -141,7 +136,6 @@ def calculate_deal():
     secret = data.get("secret")
 
     if secret != BITRIX_CALCULATE_SECRET:
-
         print("Unauthorized request to /calculate-deal")
 
         return {
@@ -156,7 +150,6 @@ def calculate_deal():
     deal_id = data.get("deal_id")
 
     if not deal_id:
-
         print("ERROR: Не указан deal_id")
 
         return {
@@ -191,7 +184,6 @@ def calculate_deal():
         products_data = products_response.json()
 
         if "error" in products_data:
-
             print("VALIDATION ERROR:")
             print("Ошибка получения товаров сделки:")
             print(
@@ -216,7 +208,6 @@ def calculate_deal():
         )
 
         if not products:
-
             print("VALIDATION ERROR:")
             print("В сделке нет товарных позиций")
 
@@ -243,7 +234,6 @@ def calculate_deal():
         deal_data = deal_response.json()
 
         if "error" in deal_data:
-
             print("ERROR: Ошибка получения сделки")
             print(
                 deal_data.get(
@@ -264,7 +254,6 @@ def calculate_deal():
         deal = deal_data.get("result")
 
         if not deal:
-
             print("ERROR: Сделка не найдена")
 
             return {
@@ -281,7 +270,6 @@ def calculate_deal():
         print("Deal responsible USER ID:", assigned_by_id)
 
         if not assigned_by_id:
-
             print("ERROR: У сделки не указан ответственный")
 
             return {
@@ -297,20 +285,8 @@ def calculate_deal():
         # Пока НЕ валидируем их.
         # =====================================================
 
-        weight = float(
+        cnyrub_rate = float(
             deal.get("UF_CRM_1787204740") or 0
-        )
-
-        dist = float(
-            deal.get("UF_CRM_1787204775") or 0
-        )
-
-        weightk = float(
-            deal.get("UF_CRM_1787204810") or 0
-        )
-
-        distk = float(
-            deal.get("UF_CRM_1787204829") or 0
         )
 
         margin = float(
@@ -318,10 +294,7 @@ def calculate_deal():
         )
 
         print("Logistics parameters:")
-        print("weight =", weight)
-        print("dist =", dist)
-        print("weightk =", weightk)
-        print("distk =", distk)
+        print("cnyrub_rate =", cnyrub_rate)
         print("margin =", margin)
 
         # =====================================================
@@ -355,7 +328,6 @@ def calculate_deal():
             # =================================================
 
             if not row_id:
-
                 print("VALIDATION ERROR:")
                 print("У товара отсутствует row_id")
                 print("Product ID:", product_id)
@@ -376,7 +348,6 @@ def calculate_deal():
             # =================================================
 
             if not product_id:
-
                 print("VALIDATION ERROR:")
                 print("У товара отсутствует PRODUCT_ID")
                 print("Row ID:", row_id)
@@ -408,7 +379,6 @@ def calculate_deal():
             product_data = product_response.json()
 
             if "error" in product_data:
-
                 print("VALIDATION ERROR:")
                 print("Ошибка получения товара из каталога")
                 print("Product ID:", product_id)
@@ -445,7 +415,6 @@ def calculate_deal():
             )
 
             if not catalog_product:
-
                 print("VALIDATION ERROR:")
                 print("Товар не найден в каталоге")
                 print("Product ID:", product_id)
@@ -524,7 +493,6 @@ def calculate_deal():
                 parent_data = parent_response.json()
 
                 if "error" in parent_data:
-
                     print("VALIDATION ERROR:")
                     print(
                         "Ошибка получения "
@@ -572,7 +540,6 @@ def calculate_deal():
                 price_product_id = int(product_id)
 
             if not price_product:
-
                 print("VALIDATION ERROR:")
                 print(
                     "Не удалось получить "
@@ -603,7 +570,6 @@ def calculate_deal():
             )
 
             if property_53 is None:
-
                 print("========================================")
                 print("VALIDATION ERROR")
                 print(
@@ -639,19 +605,18 @@ def calculate_deal():
 
             if isinstance(property_53, dict):
 
-                price_yuan = property_53.get(
+                price_cny = property_53.get(
                     "value"
                 )
 
             else:
 
-                price_yuan = property_53
+                price_cny = property_53
 
             if (
-                price_yuan is None
-                or price_yuan == ""
+                    price_cny is None
+                    or price_cny == ""
             ):
-
                 print("========================================")
                 print("VALIDATION ERROR")
                 print(
@@ -690,7 +655,7 @@ def calculate_deal():
             try:
 
                 original_price = float(
-                    price_yuan
+                    price_cny
                 )
 
             except (TypeError, ValueError):
@@ -707,7 +672,7 @@ def calculate_deal():
                     "Price product ID:",
                     price_product_id
                 )
-                print("Price yuan:", price_yuan)
+                print("Price CNY:", price_cny)
                 print("property53:", property_53)
                 print("========================================")
 
@@ -724,26 +689,21 @@ def calculate_deal():
                     "price_product_id": price_product_id,
                     "price_property": 53,
                     "price_property_name": "Цена в юанях",
-                    "price_yuan": price_yuan
+                    "price_cny": price_cny
                 }, 400
 
             # =================================================
             # Расчёт
             # =================================================
 
-            final_price = (
-                original_price
-                + weight * weightk
-                + dist * distk
-            ) * (1 + margin / 100)
-
+            final_price = original_price * cnyrub_rate * (1 + margin / 100)
             final_price = round(
                 final_price,
                 2
             )
 
             print(
-                "Price in yuan:",
+                "Price in CNY:",
                 original_price
             )
 
@@ -857,7 +817,6 @@ def calculate_deal():
             # =================================================
 
             if "error" in update_data:
-
                 error_message = update_data.get(
                     "error_description",
                     update_data.get("error")
@@ -915,11 +874,10 @@ def calculate_deal():
             print("Actual price:", actual_price)
 
             if (
-                round(actual_price, 2)
-                !=
-                round(final_price, 2)
+                    round(actual_price, 2)
+                    !=
+                    round(final_price, 2)
             ):
-
                 print("========================================")
                 print("UPDATE VERIFICATION ERROR")
                 print("Цена после обновления не совпадает")
@@ -984,10 +942,7 @@ def calculate_deal():
                 "assigned_by_id": assigned_by_id,
                 "notification_sent": notification_sent,
                 "logistics": {
-                    "weight": weight,
-                    "dist": dist,
-                    "weightk": weightk,
-                    "distk": distk,
+                    "cnyrub_rate": cnyrub_rate,
                     "margin": margin
                 },
                 "products": update_results
@@ -1035,7 +990,6 @@ def calculate_deal():
                 print(rollback_response.text)
 
                 if "error" in rollback_data:
-
                     rollback_error = rollback_data.get(
                         "error_description",
                         rollback_data.get("error")
@@ -1067,9 +1021,9 @@ def calculate_deal():
                     )
 
                 except (
-                    KeyError,
-                    TypeError,
-                    ValueError
+                        KeyError,
+                        TypeError,
+                        ValueError
                 ) as e:
 
                     print("ROLLBACK VERIFICATION ERROR:")
@@ -1103,11 +1057,10 @@ def calculate_deal():
                 )
 
                 if (
-                    round(rollback_actual_price, 2)
-                    !=
-                    round(old_price, 2)
+                        round(rollback_actual_price, 2)
+                        !=
+                        round(old_price, 2)
                 ):
-
                     print(
                         "Rollback price verification: ERROR"
                     )
@@ -1266,15 +1219,14 @@ def calculate_deal():
             "message": "Внутренняя ошибка сервера",
             "details": str(e)
         }, 500
-		
-		
+
+
 # =========================================================
 # ROOT
 # =========================================================
 
 @app.route("/", methods=["GET"])
 def index():
-
     return "Bitrix24 logistics calculator: OK"
 
 
@@ -1283,7 +1235,6 @@ def index():
 # =========================================================
 
 if __name__ == "__main__":
-
     port = int(
         os.environ.get(
             "PORT",
