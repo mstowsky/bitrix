@@ -1856,6 +1856,240 @@ def calculate_deal():
             "details": str(e)
         }, 500
 
+# =========================================================
+# PRODUCT PROPERTY TEST
+# =========================================================
+
+@app.route("/product-property-test", methods=["GET"])
+def product_property_test():
+
+    product_id = request.args.get("product_id")
+    value = request.args.get("value")
+
+    if not product_id:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Не указан product_id"
+        }), 400
+
+    if value is None:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Не указано value"
+        }), 400
+
+    try:
+
+        product_id = int(product_id)
+        value = float(value)
+
+    except (TypeError, ValueError):
+
+        return jsonify({
+            "status": "ERROR",
+            "message": (
+                "product_id должен быть целым числом, "
+                "value должен быть числом"
+            )
+        }), 400
+
+    try:
+
+        print("========================================")
+        print("PRODUCT PROPERTY TEST")
+        print("Product ID:", product_id)
+        print("Property ID: 51")
+        print("Property key: property51")
+        print("Value:", value)
+        print("========================================")
+
+        # =====================================================
+        # 1. Получаем товар ДО изменения
+        # =====================================================
+
+        before_response = requests.post(
+            BITRIX_WEBHOOK_URL
+            + "catalog.product.get.json",
+            json={
+                "id": product_id
+            },
+            timeout=10
+        )
+
+        before_data = before_response.json()
+
+        print("BEFORE:")
+        print(before_response.text)
+
+        if "error" in before_data:
+
+            return jsonify({
+                "status": "ERROR",
+                "message": "Ошибка получения товара",
+                "details": before_data.get(
+                    "error_description",
+                    before_data.get("error")
+                )
+            }), 400
+
+        before_product = (
+            before_data
+            .get("result", {})
+            .get("product", {})
+        )
+
+        before_value = before_product.get(
+            "property51"
+        )
+
+        # =====================================================
+        # 2. Записываем property51
+        # =====================================================
+
+        update_response = requests.post(
+            BITRIX_WEBHOOK_URL
+            + "catalog.product.update.json",
+            json={
+                "id": product_id,
+                "fields": {
+                    "property51": {
+                        "value": value
+                    }
+                }
+            },
+            timeout=10
+        )
+
+        update_data = update_response.json()
+
+        print("UPDATE:")
+        print(update_response.text)
+
+        if "error" in update_data:
+
+            return jsonify({
+                "status": "ERROR",
+                "message": "Ошибка записи property51",
+                "before_value": before_value,
+                "details": update_data.get(
+                    "error_description",
+                    update_data.get("error")
+                )
+            }), 400
+
+        # =====================================================
+        # 3. Снова получаем товар
+        # =====================================================
+
+        after_response = requests.post(
+            BITRIX_WEBHOOK_URL
+            + "catalog.product.get.json",
+            json={
+                "id": product_id
+            },
+            timeout=10
+        )
+
+        after_data = after_response.json()
+
+        print("AFTER:")
+        print(after_response.text)
+
+        if "error" in after_data:
+
+            return jsonify({
+                "status": "ERROR",
+                "message": (
+                    "Значение записано, "
+                    "но не удалось проверить результат"
+                ),
+                "before_value": before_value,
+                "details": after_data.get(
+                    "error_description",
+                    after_data.get("error")
+                )
+            }), 400
+
+        after_product = (
+            after_data
+            .get("result", {})
+            .get("product", {})
+        )
+
+        after_value = after_product.get(
+            "property51"
+        )
+
+        # =====================================================
+        # 4. Финальный результат
+        # =====================================================
+
+        success = (
+            str(after_value) == str(value)
+            or
+            (
+                after_value is not None
+                and
+                float(after_value) == float(value)
+            )
+        )
+
+        print("========================================")
+        print("PROPERTY TEST RESULT")
+        print("Before:", before_value)
+        print("Written:", value)
+        print("After:", after_value)
+        print("Success:", success)
+        print("========================================")
+
+        return jsonify({
+            "status": "OK" if success else "ERROR",
+            "product_id": product_id,
+            "property": {
+                "id": 51,
+                "key": "property51",
+                "code": "ZAKUPOCHNAYA_TSENA_CNY_XWAJ7K",
+                "name": "Тестовое поле",
+                "type": "N"
+            },
+            "before_value": before_value,
+            "written_value": value,
+            "after_value": after_value,
+            "write_success": success
+        }), 200
+
+    except requests.RequestException as e:
+
+        print("CONNECTION ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Ошибка соединения с Битрикс24",
+            "details": str(e)
+        }), 502
+
+    except ValueError as e:
+
+        print("RESPONSE ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Некорректный ответ Битрикс24",
+            "details": str(e)
+        }), 500
+
+    except Exception as e:
+
+        print("UNEXPECTED ERROR:")
+        print(str(e))
+
+        return jsonify({
+            "status": "ERROR",
+            "message": "Внутренняя ошибка сервера",
+            "details": str(e)
+        }), 500
 
 # =========================================================
 # ROOT
