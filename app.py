@@ -2273,6 +2273,179 @@ def product_fields_test():
             "details": str(e)
         }), 500
 
+@app.route("/product-property53-test", methods=["GET"])
+def product_property53_test():
+    try:
+        product_id = request.args.get("product_id")
+        value = request.args.get("value")
+
+        if not product_id:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не указан параметр product_id"
+            }), 400
+
+        if value is None:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не указан параметр value"
+            }), 400
+
+        product_id = int(product_id)
+
+        # PROPERTY_53 — пользовательское числовое поле
+        # "Цена в юанях"
+        try:
+            value = float(value)
+        except ValueError:
+            return jsonify({
+                "status": "ERROR",
+                "message": "value должен быть числом"
+            }), 400
+
+        # ---------------------------------------------------------
+        # 1. Получаем товар ДО изменения
+        # ---------------------------------------------------------
+        before_response = requests.get(
+            f"{BITRIX_WEBHOOK_URL}crm.product.get",
+            params={
+                "id": product_id
+            },
+            timeout=30
+        )
+
+        before_data = before_response.json()
+
+        if "error" in before_data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не удалось получить товар",
+                "details": before_data
+            }), 400
+
+        before_product = before_data.get("result")
+
+        if not before_product:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Товар не найден",
+                "product_id": product_id
+            }), 404
+
+        before_value = before_product.get("PROPERTY_53")
+
+        # ---------------------------------------------------------
+        # 2. Записываем новое значение PROPERTY_53
+        # ---------------------------------------------------------
+        update_response = requests.post(
+            f"{BITRIX_WEBHOOK_URL}crm.product.update",
+            json={
+                "id": product_id,
+                "fields": {
+                    "PROPERTY_53": value
+                }
+            },
+            timeout=30
+        )
+
+        update_data = update_response.json()
+
+        if "error" in update_data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Bitrix24 не смог обновить PROPERTY_53",
+                "product_id": product_id,
+                "property": "PROPERTY_53",
+                "written_value": value,
+                "details": update_data
+            }), 400
+
+        # ---------------------------------------------------------
+        # 3. Повторно получаем товар ПОСЛЕ изменения
+        # ---------------------------------------------------------
+        after_response = requests.get(
+            f"{BITRIX_WEBHOOK_URL}crm.product.get",
+            params={
+                "id": product_id
+            },
+            timeout=30
+        )
+
+        after_data = after_response.json()
+
+        if "error" in after_data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Значение записано, но не удалось проверить результат",
+                "product_id": product_id,
+                "property": "PROPERTY_53",
+                "written_value": value,
+                "update_response": update_data,
+                "details": after_data
+            }), 500
+
+        after_product = after_data.get("result", {})
+
+        after_value = after_product.get("PROPERTY_53")
+
+        # ---------------------------------------------------------
+        # 4. Извлекаем фактическое значение
+        # ---------------------------------------------------------
+        def extract_value(raw_value):
+            if isinstance(raw_value, dict):
+                return raw_value.get("value")
+
+            return raw_value
+
+        before_extracted = extract_value(before_value)
+        after_extracted = extract_value(after_value)
+
+        # ---------------------------------------------------------
+        # 5. Проверяем, действительно ли значение изменилось
+        # ---------------------------------------------------------
+        write_success = str(after_extracted) == str(value)
+
+        return jsonify({
+            "status": "OK" if write_success else "WARNING",
+            "product_id": product_id,
+
+            "property": {
+                "key": "PROPERTY_53",
+                "name": "Цена в юанях",
+                "type": "product_property",
+                "property_type": "N"
+            },
+
+            "before": {
+                "raw": before_value,
+                "extracted": before_extracted
+            },
+
+            "written_value": value,
+
+            "after": {
+                "raw": after_value,
+                "extracted": after_extracted
+            },
+
+            "write_success": write_success,
+
+            "update_response": update_data
+        })
+
+    except ValueError:
+        return jsonify({
+            "status": "ERROR",
+            "message": "product_id должен быть числом"
+        }), 400
+
+    except Exception as e:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Внутренняя ошибка сервера",
+            "details": str(e)
+        }), 500
+
 # =========================================================
 # ROOT
 # =========================================================
