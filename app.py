@@ -2466,6 +2466,126 @@ def product_property53_test():
             "details": str(e)
         }), 500
 
+@app.route("/product-purchase-price-test", methods=["GET"])
+def product_purchase_price_test():
+    try:
+        product_id = request.args.get("product_id")
+
+        if not product_id:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не указан product_id"
+            }), 400
+
+        try:
+            product_id = int(product_id)
+        except ValueError:
+            return jsonify({
+                "status": "ERROR",
+                "message": "product_id должен быть числом"
+            }), 400
+
+        # Получаем товар из каталога
+        response = requests.post(
+            BITRIX_WEBHOOK_URL + "catalog.product.get",
+            json={
+                "id": product_id
+            },
+            timeout=30
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        # Проверяем ошибку Bitrix
+        if "error" in data:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Не удалось получить товар",
+                "details": data
+            }), 500
+
+        product = data.get("result", {}).get("product")
+
+        if not product:
+            return jsonify({
+                "status": "ERROR",
+                "message": "Товар не найден",
+                "product_id": product_id,
+                "details": data
+            }), 404
+
+        # ---------------------------------------------------------
+        # Наше пользовательское поле:
+        #
+        # PROPERTY_53
+        # API-ключ значения внутри catalog.product.get:
+        # property53
+        # ---------------------------------------------------------
+        raw_purchase_price = product.get("property53")
+
+        # Если поле не заполнено
+        if raw_purchase_price is None:
+            return jsonify({
+                "status": "OK",
+                "product_id": product_id,
+                "product_name": product.get("name"),
+                "purchase_price_cny": None,
+                "property": {
+                    "key": "PROPERTY_53",
+                    "api_key": "property53",
+                    "name": "Цена в юанях"
+                },
+                "message": "Поле «Цена в юанях» не заполнено"
+            })
+
+        # Bitrix возвращает числовое свойство в виде:
+        #
+        # {
+        #     "value": "360",
+        #     "valueId": "69"
+        # }
+        #
+        # Поэтому извлекаем именно value.
+        if isinstance(raw_purchase_price, dict):
+            purchase_price = raw_purchase_price.get("value")
+            value_id = raw_purchase_price.get("valueId")
+        else:
+            purchase_price = raw_purchase_price
+            value_id = None
+
+        # Преобразуем в число
+        try:
+            purchase_price = float(purchase_price)
+        except (TypeError, ValueError):
+            return jsonify({
+                "status": "ERROR",
+                "message": "Значение поля «Цена в юанях» не является числом",
+                "product_id": product_id,
+                "raw_value": raw_purchase_price
+            }), 500
+
+        return jsonify({
+            "status": "OK",
+            "product_id": product_id,
+            "product_name": product.get("name"),
+            "purchase_price_cny": purchase_price,
+            "property": {
+                "key": "PROPERTY_53",
+                "api_key": "property53",
+                "name": "Цена в юанях",
+                "type": "N",
+                "value_id": value_id
+            }
+        })
+
+    except Exception as e:
+        return jsonify({
+            "status": "ERROR",
+            "message": "Внутренняя ошибка сервера",
+            "details": str(e)
+        }), 500
+
 # =========================================================
 # ROOT
 # =========================================================
