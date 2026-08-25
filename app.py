@@ -2596,21 +2596,19 @@ def calculate_cny():
     # ---------------------------------------------------------
 
     response = requests.post(
-        BITRIX_WEBHOOK_URL + "crm.item.productrow.list",
-        json={
-            "filter": {
-                "ownerId": deal_id,
-                "ownerType": 2
-            },
-            "select": [
-                "id",
-                "productId",
-                "productName",
-                "price",
-                "quantity"
-            ]
-        }
-    )
+    BITRIX_WEBHOOK_URL + "crm.item.productrow.list",
+    json={
+        "ownerType": 2,
+        "ownerId": deal_id,
+        "select": [
+            "id",
+            "productId",
+            "productName",
+            "price",
+            "quantity"
+        ]
+    }
+)
 
     rows_data = response.json()
 
