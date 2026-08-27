@@ -18,7 +18,7 @@ def logistics_calculate_prepayment():
             exchange_percent -
             product_source_price_rub
     )
-    product_package_weight = Decimal('13.5')                     # Столбец J
+    product_package_weight = Decimal('13.5')        # Столбец J
 
     shipment_e28 = Decimal('45')                    # Ячейка E28 - откуда берутся данные?
     shipment_per_1kg = (                            # Столбец K=E28*C27, C27 - курс юаня дублируется, брать из одного места?
@@ -60,18 +60,16 @@ def logistics_calculate_prepayment():
             income_tax_amount
     )
 
-    print('Final price: ' + str(product_final_price))
-    print('E: ' + str(product_price_cny_total))
-    print('G: ' + str(product_source_price_rub))
-    print('I: ' + str(product_price_rub_after_exchange))
-    print('K: ' + str(shipment_per_1kg))
-    print('L: ' + str(shipment_china_to_izhevsk))
-    print('M: ' + str(purchase_amount_to_suppliers))
-    print('N: ' + str(margin_amount))
-    print('O: ' + str(product_prefinal_price))
-    print('P: ' + str(nds_delta))
-    print('Q: ' + str(income_tax_amount))
+    # print('Final price: ' + str(product_final_price))
+    # print('E: ' + str(product_price_cny_total))
+    # print('G: ' + str(product_source_price_rub))
+    # print('I: ' + str(product_price_rub_after_exchange))
+    # print('K: ' + str(shipment_per_1kg))
+    # print('L: ' + str(shipment_china_to_izhevsk))
+    # print('M: ' + str(purchase_amount_to_suppliers))
+    # print('N: ' + str(margin_amount))
+    # print('O: ' + str(product_prefinal_price))
+    # print('P: ' + str(nds_delta))
+    # print('Q: ' + str(income_tax_amount))
 
-    return round(product_final_price, 2)
-
-logistics_calculate_prepayment()
+    return product_final_price, 2
