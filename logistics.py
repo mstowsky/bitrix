@@ -1,4 +1,5 @@
 from decimal import Decimal
+from investingcom import investingcom_cnyrub
 
 
 def logistics_calculate_prepayment():
@@ -8,7 +9,7 @@ def logistics_calculate_prepayment():
             product_quantity *
             product_price_cny_per_one
     )
-    cnyrub_rate = Decimal('13.91')                  # Столбец F
+    cnyrub_rate = Decimal(investingcom_cnyrub())  # Decimal('13.91')             # Столбец F
     product_source_price_rub = (                    # Столбец G
             product_price_cny_total *
             cnyrub_rate)

@@ -194,5 +194,5 @@ def investingcom_cnyrub(test=False):
     return price
 
 
-print(investingcom_cnyrub())
-investingcom_cnyrub(test=True)
+# print(investingcom_cnyrub())
+# investingcom_cnyrub(test=True)
