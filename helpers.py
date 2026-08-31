@@ -5,7 +5,11 @@ BITRIX_WEBHOOK_URL = 'https://promdelo.bitrix24.ru/rest/63/bpaxrlnugd1unezw/'
 def get_deal_custom_fields():
     url = f'{BITRIX_WEBHOOK_URL}crm.deal.userfield.list.json'
 
-    response = requests.get(url)
+    params = {
+        'filter[LANG]': 'ru'
+    }
+
+    response = requests.get(url, params=params, timeout=10)
     response.raise_for_status()
 
     data = response.json()
@@ -23,16 +27,15 @@ def get_deal_custom_fields():
     for field in fields:
         code = field.get('FIELD_NAME', '')
 
-        # На всякий случай оставляем только UF_CRM_ поля
         if not code.startswith('UF_CRM_'):
             continue
 
-        name = field.get('EDIT_FORM_LABEL') or field.get('LIST_COLUMN_LABEL') or ''
+        name = field.get('EDIT_FORM_LABEL', '[без названия]')
         field_type = field.get('USER_TYPE_ID', '')
 
-        print(f'Код:    {code}')
+        print(f'Код:      {code}')
         print(f'Название: {name}')
-        print(f'Тип:    {field_type}')
+        print(f'Тип:      {field_type}')
         print('-' * 100)
 
 get_deal_custom_fields()
