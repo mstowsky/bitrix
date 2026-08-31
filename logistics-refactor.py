@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+
 #  Столбцы C, D, F, H, J, N
 def logistics_calculate_prepayment(
         product_quantity: int,
@@ -83,3 +84,13 @@ def logistics_calculate_prepayment(
     )
 
     return product_final_price
+
+
+print(logistics_calculate_prepayment(
+    product_quantity=5,
+    product_price_cny_per_one=Decimal('450'),
+    cnyrub_rate=Decimal('13.91'),
+    exchange_percent=Decimal('0.74'),
+    product_package_weight=Decimal('13.5'),
+    margin=Decimal('0.14'),
+    income_tax=Decimal('0.25')))

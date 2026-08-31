@@ -72,4 +72,6 @@ def logistics_calculate_prepayment():
     # print('P: ' + str(nds_delta))
     # print('Q: ' + str(income_tax_amount))
 
-    return product_final_price, 2
+    return product_final_price
+
+print(logistics_calculate_prepayment())
