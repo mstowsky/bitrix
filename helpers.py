@@ -37,5 +37,3 @@ def get_deal_custom_fields():
         print(f'Название: {name}')
         print(f'Тип:      {field_type}')
         print('-' * 100)
-
-get_deal_custom_fields()

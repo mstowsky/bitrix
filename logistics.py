@@ -97,15 +97,3 @@ def logistics_calculate_prepayment(
     # print('Q: ' + str(income_tax_amount))
 
     return product_final_price
-
-
-# Получаем курс CNY/RUB с сайта investing.com
-cnyrub_rate = get_cnyrub_rate()
-
-print(logistics_calculate_prepayment(
-    product_quantity=5,
-    product_price_cny_per_one=Decimal('450'),
-    cnyrub_rate=cnyrub_rate,
-    exchange_percent=Decimal('0.74'),
-    product_package_weight=Decimal('13.5'),
-    margin=Decimal('0.14')))
