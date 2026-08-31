@@ -10,8 +10,7 @@ def logistics_calculate_prepayment(
         cnyrub_rate: Decimal,
         exchange_percent: Decimal,
         product_package_weight: Decimal,
-        margin: Decimal,
-        income_tax: Decimal
+        margin: Decimal
 ):
     # Столбец E
     product_price_cny_total = (
@@ -32,10 +31,10 @@ def logistics_calculate_prepayment(
             product_source_price_rub
     )
 
-    # Ячейка E28
+    # Ячейка E28 - откуда данные?
     shipment_e28 = Decimal('45')
 
-    # Столбец K=E28*C27, C27 - курс юаня дублируется, брать из одного места?
+    # Столбец K=E28 * курс юаня
     shipment_per_1kg_rub = (
             shipment_e28 *
             cnyrub_rate
@@ -73,6 +72,7 @@ def logistics_calculate_prepayment(
     )
 
     # Столбец Q
+    income_tax = Decimal('025')
     income_tax_amount = (
             margin_amount *
             income_tax
@@ -108,5 +108,4 @@ print(logistics_calculate_prepayment(
     cnyrub_rate=cnyrub_rate,
     exchange_percent=Decimal('0.74'),
     product_package_weight=Decimal('13.5'),
-    margin=Decimal('0.14'),
-    income_tax=Decimal('0.25')))
+    margin=Decimal('0.14')))
