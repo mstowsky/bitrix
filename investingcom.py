@@ -1,5 +1,6 @@
 import re
 import requests
+from decimal import Decimal
 
 INVESTING_URL = "https://www.investing.com/currencies/cny-rub"
 
@@ -191,7 +192,7 @@ def investingcom_cnyrub(test=False):
         print("points:", len(data["data"]))
         return None
 
-    return price
+    return Decimal(str(price))
 
 
 # print(investingcom_cnyrub())

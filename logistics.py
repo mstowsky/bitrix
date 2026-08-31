@@ -1,4 +1,5 @@
 from decimal import Decimal
+
 from investingcom import investingcom_cnyrub
 
 
@@ -98,11 +99,13 @@ def logistics_calculate_prepayment(
 
     return product_final_price
 
+# Получаем курс CNY/RUB с сайта investing.com
+cnyrub_rate = investingcom_cnyrub()
 
 print(logistics_calculate_prepayment(
     product_quantity=5,
     product_price_cny_per_one=Decimal('450'),
-    cnyrub_rate=Decimal('13.91'),
+    cnyrub_rate=cnyrub_rate,
     exchange_percent=Decimal('0.74'),
     product_package_weight=Decimal('13.5'),
     margin=Decimal('0.14'),
