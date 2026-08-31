@@ -1,6 +1,5 @@
 from decimal import Decimal
-
-from investingcom import investingcom_cnyrub
+from investingcom import get_cnyrub_rate
 
 
 #  Столбцы C, D, F, H, J, N
@@ -99,8 +98,9 @@ def logistics_calculate_prepayment(
 
     return product_final_price
 
+
 # Получаем курс CNY/RUB с сайта investing.com
-cnyrub_rate = investingcom_cnyrub()
+cnyrub_rate = get_cnyrub_rate()
 
 print(logistics_calculate_prepayment(
     product_quantity=5,

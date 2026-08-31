@@ -5,10 +5,10 @@ from decimal import Decimal
 INVESTING_URL = "https://www.investing.com/currencies/cny-rub"
 
 
-def investingcom_cnyrub(test=False):
+def get_cnyrub_rate(test=False):
     """
-Если просто вызвать investingcom_cnyrub(), то функция вернет числовое значение курса CNY/RUB
-Если вызывать с параметром investingcom_cnyrub(test=True), то функция не вернет ничего, но выведет тестовые данные
+Если просто вызвать get_cnyrub_rate(), то функция вернет числовое значение курса CNY/RUB
+Если вызывать с параметром get_cnyrub_rate(test=True), то функция не вернет ничего, но выведет тестовые данные
     """
 
     # -------------------------------------------------
