@@ -1,3 +1,4 @@
+```python
 import os
 from decimal import Decimal, InvalidOperation
 
@@ -159,6 +160,7 @@ def test():
         "args": args_data
     })
 
+
 @app.route("/bitrix-test", methods=["GET", "POST"])
 def bitrix_test():
 
@@ -203,6 +205,7 @@ def bitrix_test():
 
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
+
     # =========================================================
     # Получаем ID сделки из URL
     # =========================================================
@@ -451,6 +454,10 @@ def calculate_deal():
             # Текущая цена сделки
             #
             # Нужна для rollback.
+            #
+            # ВАЖНО:
+            # PRICE в товарной строке Битрикс —
+            # это цена ОДНОЙ единицы.
             # =================================================
 
             current_deal_price = to_decimal(
@@ -1052,37 +1059,88 @@ def calculate_deal():
                     "calculation_result": str(final_price)
                 }, 400
 
-            final_price = decimal_to_bitrix_price(
-                final_price
+            # =================================================
+            # ВАЖНО:
+            #
+            # logistics_calculate_prepayment() считает
+            # ОБЩУЮ стоимость всего количества товара.
+            #
+            # Битрикс в поле PRICE ожидает цену ОДНОЙ
+            # единицы товара.
+            #
+            # Поэтому здесь делим общую стоимость
+            # на количество.
+            # =================================================
+
+            final_price_total = final_price
+
+            final_price_per_one = (
+                final_price_total /
+                product_quantity
             )
 
-            print(
-                "Calculated final price:",
-                final_price
+            # =================================================
+            # Округляем обе величины
+            # =================================================
+
+            final_price_total = decimal_to_bitrix_price(
+                final_price_total
             )
+
+            final_price_per_one = decimal_to_bitrix_price(
+                final_price_per_one
+            )
+
+            print("----------------------------------------")
+            print("CALCULATION RESULT")
+            print("Product:", product_name)
+            print("Quantity:", product_quantity)
+            print(
+                "Calculated final price TOTAL:",
+                final_price_total
+            )
+            print(
+                "Calculated final price PER ONE:",
+                final_price_per_one
+            )
+            print("----------------------------------------")
 
             # =================================================
             # Сохраняем товар
             #
             # current_deal_price нужен для rollback.
+            #
+            # final_price_total —
+            # общая стоимость всей партии.
+            #
+            # final_price_per_one —
+            # цена одной единицы, которую передадим
+            # в Bitrix24.
             # =================================================
 
             calculated_products.append({
                 "row_id": row_id,
                 "product_id": product_id,
                 "product_name": product_name,
+
                 "product_quantity": int(product_quantity),
+
                 "current_deal_price": (
                     decimal_to_bitrix_price(
                         current_deal_price
                     )
                 ),
+
                 "original_price": (
                     decimal_to_bitrix_price(
                         product_price_cny_per_one
                     )
                 ),
-                "final_price": final_price,
+
+                "final_price": final_price_total,
+
+                "final_price_per_one": final_price_per_one,
+
                 "price_product_id": price_product_id
             })
 
@@ -1111,13 +1169,35 @@ def calculate_deal():
         for product in calculated_products:
 
             row_id = product["row_id"]
-            final_price = product["final_price"]
+
+            # =================================================
+            # ВАЖНО:
+            #
+            # final_price — общая стоимость.
+            #
+            # В PRICE Битрикса передаём именно
+            # final_price_per_one.
+            # =================================================
+
+            final_price_total = product["final_price"]
+            final_price_per_one = product["final_price_per_one"]
 
             print("----------------------------------------")
             print("Updating product:")
             print("Product:", product["product_name"])
             print("Row ID:", row_id)
-            print("New price:", final_price)
+            print(
+                "Quantity:",
+                product["product_quantity"]
+            )
+            print(
+                "Total price:",
+                final_price_total
+            )
+            print(
+                "Price per one:",
+                final_price_per_one
+            )
 
             try:
 
@@ -1127,7 +1207,7 @@ def calculate_deal():
                     json={
                         "id": int(row_id),
                         "fields": {
-                            "price": str(final_price)
+                            "price": str(final_price_per_one)
                         }
                     },
                     timeout=10
@@ -1231,25 +1311,33 @@ def calculate_deal():
                 break
 
             print(
-                "Expected price:",
-                final_price
+                "Expected price per one:",
+                final_price_per_one
             )
 
             print(
-                "Actual price:",
+                "Actual price per one:",
                 actual_price
             )
 
             if (
                     decimal_to_bitrix_price(actual_price)
                     !=
-                    decimal_to_bitrix_price(final_price)
+                    decimal_to_bitrix_price(
+                        final_price_per_one
+                    )
             ):
                 print("========================================")
                 print("UPDATE VERIFICATION ERROR")
                 print("Цена после обновления не совпадает")
-                print("Expected:", final_price)
-                print("Actual:", actual_price)
+                print(
+                    "Expected price per one:",
+                    final_price_per_one
+                )
+                print(
+                    "Actual price per one:",
+                    actual_price
+                )
                 print("========================================")
 
                 update_error = {
@@ -1259,7 +1347,9 @@ def calculate_deal():
                         "не совпадает с ожидаемой"
                     ),
                     "product": product,
-                    "expected_price": str(final_price),
+                    "expected_price": str(
+                        final_price_per_one
+                    ),
                     "actual_price": str(actual_price)
                 }
 
@@ -1308,6 +1398,7 @@ def calculate_deal():
                 "deal_id": deal_id,
                 "assigned_by_id": assigned_by_id,
                 "notification_sent": notification_sent,
+
                 "logistics": {
                     "cnyrub_rate": str(cnyrub_rate),
                     "exchange_percent": str(
@@ -1318,6 +1409,7 @@ def calculate_deal():
                     ),
                     "margin": str(margin)
                 },
+
                 "products": update_results
             }, 200
 
@@ -1335,6 +1427,16 @@ def calculate_deal():
         for product in reversed(updated_products):
 
             row_id = product["row_id"]
+
+            # =================================================
+            # ВАЖНО:
+            #
+            # current_deal_price — это исходная цена ОДНОЙ
+            # единицы товара в Битрикс.
+            #
+            # Именно её и восстанавливаем.
+            # =================================================
+
             old_price = product["current_deal_price"]
 
             print("----------------------------------------")
@@ -1647,3 +1749,4 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=port
     )
+```
