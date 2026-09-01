@@ -1,5 +1,4 @@
 from decimal import Decimal
-from investingcom import get_cnyrub_rate
 
 
 #  Столбцы C, D, F, H, J, N
@@ -71,7 +70,7 @@ def logistics_calculate_prepayment(
     )
 
     # Столбец Q
-    income_tax = Decimal('025')
+    income_tax = Decimal('0.25')
     income_tax_amount = (
             margin_amount *
             income_tax
@@ -84,16 +83,18 @@ def logistics_calculate_prepayment(
             income_tax_amount
     )
 
-    # print('Final price: ' + str(product_final_price))
-    # print('E: ' + str(product_price_cny_total))
-    # print('G: ' + str(product_source_price_rub))
-    # print('I: ' + str(product_price_rub_after_exchange))
-    # print('K: ' + str(shipment_per_1kg))
-    # print('L: ' + str(shipment_china_to_izhevsk))
-    # print('M: ' + str(purchase_amount_to_suppliers))
-    # print('N: ' + str(margin_amount))
-    # print('O: ' + str(product_prefinal_price))
-    # print('P: ' + str(nds_delta))
-    # print('Q: ' + str(income_tax_amount))
+    print("========== LOGISTICS CALCULATION BEDUG: ==========", flush=True)
+    print(f"Final price: {product_final_price}", flush=True)
+    print(f"E product_price_cny_total: {product_price_cny_total}", flush=True)
+    print(f"G product_source_price_rub: {product_source_price_rub}", flush=True)
+    print(f"I product_price_rub_after_exchange: {product_price_rub_after_exchange}", flush=True)
+    print(f"K shipment_per_1kg_rub: {shipment_per_1kg_rub}", flush=True)
+    print(f"L shipment_china_to_izhevsk: {shipment_china_to_izhevsk}", flush=True)
+    print(f"M purchase_amount_to_suppliers: {purchase_amount_to_suppliers}", flush=True)
+    print(f"N margin_amount: {margin_amount}", flush=True)
+    print(f"O product_prefinal_price: {product_prefinal_price}", flush=True)
+    print(f"P nds_delta: {nds_delta}", flush=True)
+    print(f"Q income_tax_amount: {income_tax_amount}", flush=True)
+    print("============================================", flush=True)
 
     return product_final_price
