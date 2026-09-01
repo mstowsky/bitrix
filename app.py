@@ -1,11 +1,9 @@
 import os
-from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 import requests
 from flask import Flask, jsonify, request
 
-from investingcom import get_cnyrub_rate
 from logistics import logistics_calculate_prepayment
 
 
@@ -50,7 +48,7 @@ def decimal_to_bitrix_price(value):
 
 
 # =========================================================
-# SEND SUCCESS NOTIFICATION
+# Отправить успешное уведомление
 # =========================================================
 
 def send_success_notification(
@@ -200,7 +198,7 @@ def bitrix_test():
 
 
 # =========================================================
-# CALCULATE DEAL
+# Расчет логистики
 # =========================================================
 
 @app.route("/calculate-deal", methods=["GET"])
@@ -210,14 +208,6 @@ def calculate_deal():
     # =========================================================
 
     deal_id = request.args.get("deal_id")
-
-    if not deal_id:
-        print("ERROR: Не указан deal_id")
-
-        return {
-            "status": "ERROR",
-            "message": "Не указан deal_id"
-        }, 400
 
     if not deal_id:
         print("ERROR: Не указан deal_id")
@@ -354,27 +344,47 @@ def calculate_deal():
         # =====================================================
 
         print("========================================")
-        print("Getting logistics parameters")
+        print("Получение данных для логистики")
         print("========================================")
 
         # -----------------------------------------------------
         # Курс юаня к рублю
+        #
+        # UF_CRM_1787204740
+        # Поле сделки "Курс CNY/RUB"
         # -----------------------------------------------------
 
-        cnyrub_raw = get_cnyrub_rate(test=True)
+        cnyrub_raw = deal.get("UF_CRM_1787204740")
 
         print("========================================")
-        print("CNY/RUB RAW RESULT:")
-        print(repr(cnyrub_raw))
+        print("CNY/RUB FROM DEAL:")
+        print("Raw value:", repr(cnyrub_raw))
         print("========================================")
 
-        if cnyrub_raw is None:
+        if cnyrub_raw is None or cnyrub_raw == "":
+            print("VALIDATION ERROR:")
+            print("В сделке не указан курс CNY/RUB")
+
             return {
                 "status": "ERROR",
-                "message": "Не удалось получить курс CNY/RUB с Investing.com"
-            }, 502
+                "message": "В сделке не указан курс CNY/RUB",
+                "field": "UF_CRM_1787204740"
+            }, 400
 
-        cnyrub_rate = to_decimal(cnyrub_raw)
+        try:
+            cnyrub_rate = to_decimal(cnyrub_raw)
+
+        except ValueError:
+            print("VALIDATION ERROR:")
+            print("Некорректное значение курса CNY/RUB")
+            print("Raw value:", repr(cnyrub_raw))
+
+            return {
+                "status": "ERROR",
+                "message": "Значение курса CNY/RUB не является числом",
+                "field": "UF_CRM_1787204740",
+                "value": cnyrub_raw
+            }, 400
 
         # -----------------------------------------------------
         # Процент обмена / конвертации
