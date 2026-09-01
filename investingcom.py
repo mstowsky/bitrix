@@ -196,4 +196,4 @@ def get_cnyrub_rate(test=False):
 
 
 # print(get_cnyrub_rate())
-# investingcom_cnyrub(test=True)
+get_cnyrub_rate(test=True)
