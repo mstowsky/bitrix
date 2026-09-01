@@ -203,42 +203,21 @@ def bitrix_test():
 # CALCULATE DEAL
 # =========================================================
 
-@app.route("/calculate-deal", methods=["POST"])
+@app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
-
     # =========================================================
-    # 1. Получаем JSON
+    # Получаем ID сделки из URL
     # =========================================================
 
-    data = request.get_json(silent=True)
+    deal_id = request.args.get("deal_id")
 
-    if not data:
-        print("ERROR: Не получен JSON")
+    if not deal_id:
+        print("ERROR: Не указан deal_id")
 
         return {
             "status": "ERROR",
-            "message": "Не получен JSON"
+            "message": "Не указан deal_id"
         }, 400
-
-    # =========================================================
-    # 2. Проверяем секретный ключ
-    # =========================================================
-
-    secret = data.get("secret")
-
-    if secret != BITRIX_CALCULATE_SECRET:
-        print("Unauthorized request to /calculate-deal")
-
-        return {
-            "status": "ERROR",
-            "message": "Неверный секретный ключ"
-        }, 401
-
-    # =========================================================
-    # 3. Получаем ID сделки
-    # =========================================================
-
-    deal_id = data.get("deal_id")
 
     if not deal_id:
         print("ERROR: Не указан deal_id")
