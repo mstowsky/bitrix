@@ -161,6 +161,40 @@ def test():
         "args": args_data
     })
 
+@app.route("/bitrix-test", methods=["GET", "POST"])
+def bitrix_test():
+
+    deal_id = 2463
+
+    try:
+        response = requests.get(
+            BITRIX_WEBHOOK_URL + "crm.deal.get.json",
+            params={
+                "id": deal_id
+            },
+            timeout=10
+        )
+
+        print("BITRIX TEST STATUS:", response.status_code)
+        print("BITRIX TEST RESPONSE:")
+        print(response.text)
+
+        return {
+            "status": "OK",
+            "bitrix_status": response.status_code,
+            "bitrix_response": response.json()
+        }
+
+    except Exception as e:
+
+        print("BITRIX TEST ERROR:")
+        print(str(e))
+
+        return {
+            "status": "ERROR",
+            "message": str(e)
+        }, 500
+
 
 # =========================================================
 # CALCULATE DEAL
