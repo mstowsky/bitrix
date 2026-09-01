@@ -175,14 +175,17 @@ def bitrix_test():
             timeout=10
         )
 
-        print("BITRIX TEST STATUS:", response.status_code)
-        print("BITRIX TEST RESPONSE:")
+        print("========================================")
+        print("BITRIX TEST")
+        print("HTTP status:", response.status_code)
+        print("Response:")
         print(response.text)
+        print("========================================")
 
         return {
             "status": "OK",
             "bitrix_status": response.status_code,
-            "bitrix_response": response.json()
+            "bitrix_response_raw": response.text
         }
 
     except Exception as e:
