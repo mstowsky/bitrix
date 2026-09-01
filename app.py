@@ -138,18 +138,27 @@ def send_success_notification(
 
 @app.route("/test", methods=["POST", "GET"])
 def test():
-    data = request.get_json(silent=True)
 
-    print("Got a request from Bitrix24:")
-    print(data)
+    json_data = request.get_json(silent=True)
+    form_data = request.form.to_dict()
+    args_data = request.args.to_dict()
+
+    print("========================================")
+    print("TEST REQUEST")
+    print("Method:", request.method)
+    print("Content-Type:", request.content_type)
+    print("JSON:", json_data)
+    print("FORM:", form_data)
+    print("ARGS:", args_data)
+    print("Headers:", dict(request.headers))
+    print("========================================")
 
     return jsonify({
         "status": "OK",
-        "message": "Answer is OK + "
-                   + (datetime.now() + timedelta(hours=4)).strftime(
-            "%d.%m.%Y %H:%M:%S"
-        ),
-        "received": data
+        "method": request.method,
+        "json": json_data,
+        "form": form_data,
+        "args": args_data
     })
 
 
