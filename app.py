@@ -361,21 +361,14 @@ def calculate_deal():
         # Курс юаня к рублю
         # -----------------------------------------------------
 
-        print("========================================")
-        print("CALLING INVESTING.COM")
-        print("========================================")
-
         cnyrub_raw = get_cnyrub_rate(test=True)
 
         print("========================================")
-        print("INVESTING.COM RETURNED:")
+        print("CNY/RUB RAW RESULT:")
         print(repr(cnyrub_raw))
         print("========================================")
 
-        return {
-            "status": "ERROR",
-            "message": "Временная диагностика Investing.com"
-        }, 502
+        if cnyrub_raw is None:
             return {
                 "status": "ERROR",
                 "message": "Не удалось получить курс CNY/RUB с Investing.com"
