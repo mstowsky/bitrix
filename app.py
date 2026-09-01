@@ -361,9 +361,20 @@ def calculate_deal():
         # Курс юаня к рублю
         # -----------------------------------------------------
 
-        cnyrub_rate = to_decimal(
-            get_cnyrub_rate()
-        )
+        cnyrub_raw = get_cnyrub_rate()
+
+        print("========================================")
+        print("CNY/RUB RAW RESULT:")
+        print(repr(cnyrub_raw))
+        print("========================================")
+
+        if cnyrub_raw is None:
+            return {
+                "status": "ERROR",
+                "message": "Не удалось получить курс CNY/RUB с Investing.com"
+            }, 502
+
+        cnyrub_rate = to_decimal(cnyrub_raw)
 
         # -----------------------------------------------------
         # Процент обмена / конвертации
