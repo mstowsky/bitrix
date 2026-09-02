@@ -1,5 +1,5 @@
 import os
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 
 import requests
 from flask import Flask, jsonify, request
@@ -93,6 +93,7 @@ def bitrix_test():
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
+# noinspection bad-argument-type,bad-index
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
     # =====================================================
