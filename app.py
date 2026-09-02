@@ -6,7 +6,7 @@ from flask import Flask, jsonify, request
 
 from helpers import decimal_to_bitrix_price, to_decimal
 from logistics import logistics_calculate_prepayment
-from notifications import send_success_notification
+from notifications import deal_add_comment, send_deal_calculated_success_notification
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
@@ -1254,7 +1254,8 @@ def calculate_deal():
             print("All prices updated successfully")
             print("========================================")
 
-            notification_sent = send_success_notification(
+            # Отправляем уведомление
+            notification_sent = send_deal_calculated_success_notification(
                 BITRIX_WEBHOOK_URL,
                 deal_id,
                 deal.get("TITLE", "Без названия"),
@@ -1262,21 +1263,36 @@ def calculate_deal():
             )
 
             if notification_sent:
-
-                print("Success notification: SENT")
-
+                print("Notification send result: OK")
             else:
+                print("Notification send result: NOT OK")
 
-                print(
-                    "Success notification: "
-                    "NOT SENT"
-                )
+            # Добавляем комментарий к сделке
+            comment_text = ("Сделка пересчитана ботом.\n"
+                f"Курс CNY/RUB (F): {cnyrub_rate}\n"
+                f"Затраты на перевод (H): {exchange_percent}\n"
+                f"Вес упаковки (J): {product_package_weight}\n"
+                f"Наценка (N): {margin}"
+            )
 
+            deal_comment_added = deal_add_comment(
+                BITRIX_WEBHOOK_URL,
+                deal_id,
+                comment_text
+            )
+
+            if deal_comment_added:
+                print("Comment add result: OK")
+            else:
+                print("Comment add result: NOT OK")
+
+            # Возвращаем результат после уведомления и комментария
             return {
                 "status": "OK",
                 "deal_id": deal_id,
                 "assigned_by_id": assigned_by_id,
                 "notification_sent": notification_sent,
+                "deal_comment_added": deal_comment_added,
 
                 "logistics": {
                     "cnyrub_rate": str(cnyrub_rate),
