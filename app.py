@@ -93,6 +93,7 @@ def bitrix_test():
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
+# noinspection bad-argument-type
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
     # =====================================================
@@ -828,26 +829,6 @@ def calculate_deal():
             print("Shipment price RF:", shipment_price_rf)
 
             # -------------------------------------------------
-            # Количество товарных позиций (номенклатур)
-            # -------------------------------------------------
-
-            product_positions_count = len(products)
-
-            # -------------------------------------------------
-            # Доля стоимости доставки РФ на одну номенклатуру
-            # -------------------------------------------------
-
-            shipment_price_rf_per_position = (
-                    shipment_price_rf /
-                    product_positions_count
-            )
-
-            print(
-                "Shipment price RF per product position:",
-                shipment_price_rf_per_position
-            )
-
-            # -------------------------------------------------
             # Основной расчёт логистики
             #
             # logistics_calculate_prepayment() возвращает
@@ -855,6 +836,10 @@ def calculate_deal():
             # данного товара.
             # -------------------------------------------------
 
+            # Количество номенклатур (строк товаров в сделке)
+            product_positions_count = len(products)
+
+            # Расчет финальной стоимости номенклатуры (строки товара в сделке)
             final_price = logistics_calculate_prepayment(
                 product_quantity,
                 product_price_cny_per_one,
@@ -862,26 +847,11 @@ def calculate_deal():
                 exchange_percent,
                 product_package_weight,
                 shipment_per_1kg_cny,
-                margin
+                margin,
+                shipment_price_rf,
+                product_positions_count
             )
 
-            # -------------------------------------------------
-            # Добавляем стоимость доставки РФ
-            #
-            # Доставка РФ распределяется равномерно
-            # между всеми товарными позициями.
-            # -------------------------------------------------
-
-            final_price = (
-                    final_price +
-                    shipment_price_rf_per_position
-            )
-
-            print(
-                "Final price with RF shipment TOTAL:",
-                final_price
-            )
-            print("----------------------------------------")
 
             # =================================================
             # 3.1.16. ПРОВЕРЯЕМ РЕЗУЛЬТАТ РАСЧЁТА
