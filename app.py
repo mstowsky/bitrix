@@ -1268,8 +1268,9 @@ def calculate_deal():
             comment_text = ("Сделка пересчитана ботом.\n"
                 f"Курс CNY/RUB (F): {cnyrub_rate}\n"
                 f"Затраты на перевод (H): {exchange_percent}\n"
-                f"Вес упаковки (J): {product_package_weight}\n"
-                f"Наценка (N): {margin}"
+                f"Вес упаковки, кг (J): {product_package_weight}\n"
+                f"Наценка (N): {margin}\n"
+                f"Стоимость доставки по РФ, руб: {shipment_price_rf}"
             )
 
             deal_comment_added = deal_add_comment(
