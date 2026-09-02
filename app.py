@@ -1728,7 +1728,7 @@ def calculate_deal():
 
 @app.route("/", methods=["GET"])
 def index():
-    return "Bitrix24 logistics calculator: OK"
+    return "Bitrix24 bot: OK"
 
 
 # =========================================================
