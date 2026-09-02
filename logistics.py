@@ -1,5 +1,6 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+
 FOUR_PLACES = Decimal("0.0001")
 
 
@@ -18,69 +19,90 @@ def logistics_calculate_prepayment(
         product_package_weight: Decimal,
         shipment_per_1kg_cny: Decimal,
         margin: Decimal,
+        shipment_price_rf: Decimal,
+        product_positions_count: int
 ):
+    # =========================================================
     # Столбец E
+    # =========================================================
     product_price_cny_total = round_4(
         product_quantity *
         product_price_cny_per_one
     )
 
+    # =========================================================
     # Столбец G
+    # =========================================================
     product_source_price_rub = round_4(
         product_price_cny_total *
         cnyrub_rate
     )
 
+    # =========================================================
     # Столбец I
+    # =========================================================
     product_price_rub_after_exchange = round_4(
         product_source_price_rub /
         exchange_percent -
         product_source_price_rub
     )
 
+    # =========================================================
     # Столбец K
+    # =========================================================
     shipment_per_1kg_rub = round_4(
         shipment_per_1kg_cny *
         cnyrub_rate
     )
 
+    # =========================================================
     # Столбец L
+    # =========================================================
     shipment_china_to_izhevsk = round_4(
         shipment_per_1kg_rub *
         product_package_weight
     )
 
+    # =========================================================
     # Столбец M
+    # =========================================================
     purchase_amount_to_suppliers = round_4(
         product_price_rub_after_exchange +
         product_source_price_rub +
         shipment_china_to_izhevsk
     )
 
+    # =========================================================
     # Столбец N
+    # =========================================================
     margin_amount = round_4(
         purchase_amount_to_suppliers *
         margin
     )
 
+    # =========================================================
     # Столбец O
+    # =========================================================
     product_prefinal_price = round_4(
         purchase_amount_to_suppliers +
         margin_amount
     )
 
+    # =========================================================
     # Столбец P
+    # =========================================================
     nds_delta = round_4(
         product_prefinal_price /
         Decimal("122") *
-        Decimal("22")
-        -
+        Decimal("22") -
         purchase_amount_to_suppliers /
         Decimal("122") *
         Decimal("22")
     )
 
+    # =========================================================
     # Столбец Q
+    # =========================================================
     income_tax = Decimal("0.25")
 
     income_tax_amount = round_4(
@@ -88,71 +110,117 @@ def logistics_calculate_prepayment(
         income_tax
     )
 
+    # =========================================================
+    # Стоимость доставки по РФ
+    #
+    # Доставка распределяется равномерно
+    # между всеми товарными позициями.
+    # =========================================================
+
+    shipment_price_rf_per_position = round_4(
+        shipment_price_rf /
+        product_positions_count
+    )
+
+    # =========================================================
     # Столбец R
+    # Финальная стоимость товара
+    # Включаем сюда доставку по РФ.
+    # =========================================================
+
     product_final_price = round_4(
         product_prefinal_price +
         nds_delta +
-        income_tax_amount
+        income_tax_amount +
+        shipment_price_rf_per_position
     )
+
+    # =========================================================
+    # DEBUG
+    # =========================================================
 
     print(
         "========== LOGISTICS CALCULATION DEBUG: ==========",
         flush=True
     )
+
     print(
         f"Final price TOTAL: {product_final_price}",
         flush=True
     )
+
     print(
         f"E product_price_cny_total: "
         f"{product_price_cny_total}",
         flush=True
     )
+
     print(
         f"G product_source_price_rub: "
         f"{product_source_price_rub}",
         flush=True
     )
+
     print(
         f"I product_price_rub_after_exchange: "
         f"{product_price_rub_after_exchange}",
         flush=True
     )
+
     print(
         f"K shipment_per_1kg_rub: "
         f"{shipment_per_1kg_rub}",
         flush=True
     )
+
     print(
         f"L shipment_china_to_izhevsk: "
         f"{shipment_china_to_izhevsk}",
         flush=True
     )
+
     print(
         f"M purchase_amount_to_suppliers: "
         f"{purchase_amount_to_suppliers}",
         flush=True
     )
+
     print(
         f"N margin_amount: "
         f"{margin_amount}",
         flush=True
     )
+
     print(
         f"O product_prefinal_price: "
         f"{product_prefinal_price}",
         flush=True
     )
+
     print(
         f"P nds_delta: "
         f"{nds_delta}",
         flush=True
     )
+
     print(
         f"Q income_tax_amount: "
         f"{income_tax_amount}",
         flush=True
     )
+
+    print(
+        f"RF shipment TOTAL: "
+        f"{shipment_price_rf}",
+        flush=True
+    )
+
+    print(
+        f"RF shipment PER POSITION: "
+        f"{shipment_price_rf_per_position}",
+        flush=True
+    )
+
     print("=================================================", flush=True)
 
     return product_final_price
