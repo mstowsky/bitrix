@@ -17,7 +17,7 @@ def logistics_calculate_prepayment(
         exchange_percent: Decimal,
         product_package_weight: Decimal,
         shipment_per_1kg_cny: Decimal,
-        margin: Decimal
+        margin: Decimal,
 ):
     # Столбец E
     product_price_cny_total = round_4(

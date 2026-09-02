@@ -93,7 +93,6 @@ def bitrix_test():
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
-# noinspection bad-argument-type,bad-index
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
     # =====================================================
@@ -229,7 +228,7 @@ def calculate_deal():
             }, 400
 
         # =================================================
-        # 3.1.5. ПОЛУЧАЕМ ПАРАМЕТРЫ ЛОГИСТИКИ
+        # 3.1.5. ПОЛУЧАЕМ ПАРАМЕТРЫ ЛОГИСТИКИ ИЗ КАРТОЧКИ СДЕЛКИ BITRIX
         # =================================================
 
         print("========================================")
@@ -239,79 +238,40 @@ def calculate_deal():
         # -------------------------------------------------
         # Курс CNY/RUB (F)
         # -------------------------------------------------
-
-        cnyrub_raw = deal.get("UF_CRM_1787204740")
-
-        print("========================================")
-        print("CNY/RUB FROM DEAL:")
-        print("Raw value:", repr(cnyrub_raw))
-        print("========================================")
-
-        if cnyrub_raw is None or cnyrub_raw == "":
-            print("VALIDATION ERROR:")
-            print("В сделке не указан курс CNY/RUB")
-
-            return {
-                "status": "ERROR",
-                "message": "В сделке не указан курс CNY/RUB",
-                "field": "UF_CRM_1787204740"
-            }, 400
-
-        try:
-            cnyrub_rate = to_decimal(cnyrub_raw)
-
-        except ValueError:
-            print("VALIDATION ERROR:")
-            print("Некорректное значение курса CNY/RUB")
-            print("Raw value:", repr(cnyrub_raw))
-
-            return {
-                "status": "ERROR",
-                "message": "Значение курса CNY/RUB не является числом",
-                "field": "UF_CRM_1787204740",
-                "value": cnyrub_raw
-            }, 400
+        cnyrub_rate = to_decimal(deal.get("UF_CRM_1787204740"))
 
         # -------------------------------------------------
         # Затраты на перевод (H)
         # -------------------------------------------------
-
-        exchange_percent = to_decimal(
-            deal.get("UF_CRM_1787204775")
-        )
+        exchange_percent = to_decimal(deal.get("UF_CRM_1787204775"))
 
         # -------------------------------------------------
         # Вес упаковки (J)
         # -------------------------------------------------
-
-        product_package_weight = to_decimal(
-            deal.get("UF_CRM_1787204810")
-        )
+        product_package_weight = to_decimal(deal.get("UF_CRM_1787204810"))
 
         # -------------------------------------------------
         # Цена доставки за 1 кг в юанях
         # -------------------------------------------------
-
-        shipment_per_1kg_cny = to_decimal(
-            deal.get("UF_CRM_1787204885")
-        )
+        shipment_per_1kg_cny = to_decimal(deal.get("UF_CRM_1787204885"))
 
         # -------------------------------------------------
         # Наценка (N)
         # -------------------------------------------------
+        margin = to_decimal(deal.get("UF_CRM_1787204829"))
 
-        margin = to_decimal(
-            deal.get("UF_CRM_1787204829")
-        )
+        # -------------------------------------------------
+        # Стоимость доставки по РФ, руб
+        # -------------------------------------------------
+        shipment_price_rf = to_decimal(deal.get("UF_CRM_1788338570"))
 
-        print("Logistics parameters:")
+        print("Logistics parameters from Bitrix deal card:")
         print("cnyrub_rate =", cnyrub_rate)
         print("exchange_percent =", exchange_percent)
-        print(
-            "product_package_weight =",
-            product_package_weight
-        )
+        print("product_package_weight =", product_package_weight)
+        print("shipment_per_1kg_cny =", shipment_per_1kg_cny)
         print("margin =", margin)
+        print("shipment_price_rf =", shipment_price_rf)
 
         # =================================================
         # 3.1.6. ХРАНИМ ПОДГОТОВЛЕННЫЕ ТОВАРЫ
@@ -860,26 +820,40 @@ def calculate_deal():
             print("LOGISTICS CALCULATION")
             print("Product:", product_name)
             print("Quantity:", product_quantity)
-            print(
-                "Price CNY per one:",
-                product_price_cny_per_one
+            print("Price CNY per one:", product_price_cny_per_one)
+            print("CNY/RUB rate:", cnyrub_rate)
+            print("Exchange percent:", exchange_percent)
+            print("Package weight:", product_package_weight)
+            print("Margin:", margin)
+            print("Shipment price RF:", shipment_price_rf)
+
+            # -------------------------------------------------
+            # Количество товарных позиций (номенклатур)
+            # -------------------------------------------------
+
+            product_positions_count = len(products)
+
+            # -------------------------------------------------
+            # Доля стоимости доставки РФ на одну номенклатуру
+            # -------------------------------------------------
+
+            shipment_price_rf_per_position = (
+                    shipment_price_rf /
+                    product_positions_count
             )
+
             print(
-                "CNY/RUB rate:",
-                cnyrub_rate
+                "Shipment price RF per product position:",
+                shipment_price_rf_per_position
             )
-            print(
-                "Exchange percent:",
-                exchange_percent
-            )
-            print(
-                "Package weight:",
-                product_package_weight
-            )
-            print(
-                "Margin:",
-                margin
-            )
+
+            # -------------------------------------------------
+            # Основной расчёт логистики
+            #
+            # logistics_calculate_prepayment() возвращает
+            # общую финальную стоимость ВСЕГО количества
+            # данного товара.
+            # -------------------------------------------------
 
             final_price = logistics_calculate_prepayment(
                 product_quantity,
@@ -888,8 +862,26 @@ def calculate_deal():
                 exchange_percent,
                 product_package_weight,
                 shipment_per_1kg_cny,
-                margin=margin
+                margin
             )
+
+            # -------------------------------------------------
+            # Добавляем стоимость доставки РФ
+            #
+            # Доставка РФ распределяется равномерно
+            # между всеми товарными позициями.
+            # -------------------------------------------------
+
+            final_price = (
+                    final_price +
+                    shipment_price_rf_per_position
+            )
+
+            print(
+                "Final price with RF shipment TOTAL:",
+                final_price
+            )
+            print("----------------------------------------")
 
             # =================================================
             # 3.1.16. ПРОВЕРЯЕМ РЕЗУЛЬТАТ РАСЧЁТА
