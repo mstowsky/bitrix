@@ -289,6 +289,14 @@ def calculate_deal():
         )
 
         # -------------------------------------------------
+        # Цена доставки за 1 кг в юанях
+        # -------------------------------------------------
+
+        shipment_per_1kg_cny = to_decimal(
+            deal.get("UF_CRM_1787204885")
+        )
+
+        # -------------------------------------------------
         # Наценка (N)
         # -------------------------------------------------
 
@@ -874,15 +882,12 @@ def calculate_deal():
             )
 
             final_price = logistics_calculate_prepayment(
-                product_quantity=int(product_quantity),
-                product_price_cny_per_one=(
-                    product_price_cny_per_one
-                ),
-                cnyrub_rate=cnyrub_rate,
-                exchange_percent=exchange_percent,
-                product_package_weight=(
-                    product_package_weight
-                ),
+                product_quantity,
+                product_price_cny_per_one,
+                cnyrub_rate,
+                exchange_percent,
+                product_package_weight,
+                shipment_per_1kg_cny,
                 margin=margin
             )
 

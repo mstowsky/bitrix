@@ -16,6 +16,7 @@ def logistics_calculate_prepayment(
         cnyrub_rate: Decimal,
         exchange_percent: Decimal,
         product_package_weight: Decimal,
+        shipment_per_1kg_cny: Decimal,
         margin: Decimal
 ):
     # Столбец E
@@ -37,12 +38,9 @@ def logistics_calculate_prepayment(
         product_source_price_rub
     )
 
-    # Ячейка E28
-    shipment_e28 = Decimal("45")
-
     # Столбец K
     shipment_per_1kg_rub = round_4(
-        shipment_e28 *
+        shipment_per_1kg_cny *
         cnyrub_rate
     )
 
