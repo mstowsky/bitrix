@@ -36,6 +36,19 @@ def get_deal_custom_fields():
         print(f'Код:      {code}')
         print(f'Название: {name}')
         print(f'Тип:      {field_type}')
+
+        # Если поле является списком
+        # if field_type == 'enumeration':
+        #     enum_values = field.get('ENUM', [])
+        #
+        #     print('Значения списка:')
+        #
+        #     for enum_value in enum_values:
+        #         enum_id = enum_value.get('ID', '')
+        #         enum_name = enum_value.get('VALUE', '')
+        #
+        #         print(f'  ID: {enum_id} — {enum_name}')
+
         print('-' * 100)
 
 get_deal_custom_fields()

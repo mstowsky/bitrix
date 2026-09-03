@@ -3,7 +3,7 @@ from decimal import Decimal
 from helpers import round_4
 
 
-def logistics_calculate_prepayment(
+def logistics_calculate(
         product_quantity: int,
         product_price_cny_per_one: Decimal,
         cnyrub_rate: Decimal,
@@ -12,7 +12,8 @@ def logistics_calculate_prepayment(
         shipment_per_1kg_cny: Decimal,
         margin: Decimal,
         shipment_price_rf: Decimal,
-        product_positions_count: int
+        product_positions_count: int,
+        post_payment: bool = False
 ):
     # =========================================================
     # Столбец E
@@ -116,8 +117,7 @@ def logistics_calculate_prepayment(
 
     # =========================================================
     # Столбец R
-    # Финальная стоимость товара
-    # Включаем сюда доставку по РФ.
+    # Финальная стоимость товара, включая доставку по РФ.
     # =========================================================
 
     product_final_price = round_4(
@@ -215,4 +215,20 @@ def logistics_calculate_prepayment(
 
     print("=================================================", flush=True)
 
-    return product_final_price
+    if not post_payment:
+        return product_final_price
+
+    else:
+        # Процент кредита
+        credit_percent = Decimal("0.25")
+
+        # Количество дней доставки
+        shipment_days_count = Decimal("60")
+
+        # Конечная цена товара с постоплатой
+        product_final_price_post_payment = round_4(
+            purchase_amount_to_suppliers *
+            credit_percent / 365 *
+            shipment_days_count
+        )
+        return product_final_price_post_payment

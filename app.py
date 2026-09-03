@@ -5,7 +5,7 @@ import requests
 from flask import Flask, jsonify, request
 
 from helpers import decimal_to_bitrix_price, to_decimal
-from logistics import logistics_calculate_prepayment
+from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
@@ -839,7 +839,7 @@ def calculate_deal():
             product_positions_count = len(products)
 
             # Расчет финальной стоимости номенклатуры (строки товара в сделке)
-            final_price = logistics_calculate_prepayment(
+            final_price = logistics_calculate(
                 product_quantity,
                 product_price_cny_per_one,
                 cnyrub_rate,
