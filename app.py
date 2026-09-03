@@ -283,7 +283,6 @@ def calculate_deal():
         print("Logistics parameters from Bitrix deal card:")
         print("cnyrub_rate =", cnyrub_rate)
         print("exchange_percent =", exchange_percent)
-        print("product_package_weight =", product_package_weight)
         print("shipment_per_1kg_cny =", shipment_per_1kg_cny)
         print("margin =", margin)
         print("shipment_price_rf =", shipment_price_rf)
@@ -915,23 +914,6 @@ def calculate_deal():
                     "cnyrub_rate": str(cnyrub_rate)
                 }, 400
 
-            if product_package_weight < 0:
-                print("VALIDATION ERROR:")
-                print(
-                    "Вес упаковки не может "
-                    "быть отрицательным"
-                )
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Вес упаковки не может "
-                        "быть отрицательным"
-                    ),
-                    "product_package_weight": str(
-                        product_package_weight
-                    )
-                }, 400
 
             # =================================================
             # 3.1.18. РАСЧЁТ ЧЕРЕЗ LOGISTICS.PY
@@ -944,7 +926,6 @@ def calculate_deal():
             print("Price CNY per one:", product_price_cny_per_one)
             print("CNY/RUB rate:", cnyrub_rate)
             print("Exchange percent:", exchange_percent)
-            print("Package weight:", product_package_weight)
             print("Margin:", margin)
             print("Shipment price RF:", shipment_price_rf)
             print("payment_type =", payment_type, payment_type_names.get(payment_type))
