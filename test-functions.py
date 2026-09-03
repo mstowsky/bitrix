@@ -51,4 +51,43 @@ def get_deal_custom_fields():
 
         print('-' * 100)
 
-# get_deal_custom_fields()
+def get_product_custom_field_id(
+        field_name: string
+):
+    response = requests.post(
+        f"{BITRIX_WEBHOOK_URL}/catalog.productProperty.list",
+        json={
+            "select": [
+                "id",
+                "name",
+                "code",
+                "iblockId",
+                "propertyType"
+            ],
+            "filter": {
+                "name": field_name
+            }
+        }
+    )
+
+    data = response.json()
+
+    print("BITRIX RESPONSE:")
+    print(data)
+
+    properties = data.get("result", {}).get("productProperties", [])
+
+    if not properties:
+        print(f'Поле "{field_name}" не найдено.')
+    else:
+        for prop in properties:
+            print("========================================")
+            print(f"Название:      {prop.get('name')}")
+            print(f"ID:             {prop.get('id')}")
+            print(f"Code:           {prop.get('code')}")
+            print(f"Тип:            {prop.get('propertyType')}")
+            print(f"IBlock ID:      {prop.get('iblockId')}")
+            print(f"Поле API:       property{prop.get('id')}")
+            print("========================================")
+
+print(get_product_custom_field_id("Вес упаковки (кг)"))
