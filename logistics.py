@@ -13,7 +13,7 @@ def logistics_calculate(
         margin: Decimal,
         shipment_price_rf: Decimal,
         product_positions_count: int,
-        post_payment: bool = False
+        is_post_payment: bool = False
 ):
     # =========================================================
     # Столбец E
@@ -215,7 +215,7 @@ def logistics_calculate(
 
     print("=================================================", flush=True)
 
-    if not post_payment:
+    if not is_post_payment:
         return product_final_price
 
     else:

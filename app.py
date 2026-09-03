@@ -281,9 +281,9 @@ def calculate_deal():
         }
 
         if (payment_type == "71") or (payment_type == "75"):
-            is_postpayment = True
+            is_post_payment = True
         else:
-            is_postpayment = False
+            is_post_payment = False
 
         print("Logistics parameters from Bitrix deal card:")
         print("cnyrub_rate =", cnyrub_rate)
@@ -871,7 +871,7 @@ def calculate_deal():
                 margin,
                 shipment_price_rf,
                 product_positions_count,
-                is_postpayment
+                is_post_payment
             )
 
 
