@@ -226,9 +226,12 @@ def logistics_calculate(
         shipment_days_count = Decimal("60")
 
         # Конечная цена товара с постоплатой
-        product_final_price_post_payment = round_4(
-            purchase_amount_to_suppliers *
-            credit_percent / 365 *
-            shipment_days_count
+        product_final_price_post_payment = (
+            product_final_price +
+            round_4(
+                purchase_amount_to_suppliers *
+                credit_percent / 365 *
+                shipment_days_count
+            )
         )
         return product_final_price_post_payment
