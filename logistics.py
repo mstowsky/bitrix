@@ -1,14 +1,6 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
-
-FOUR_PLACES = Decimal("0.0001")
-
-
-def round_4(value):
-    return value.quantize(
-        FOUR_PLACES,
-        rounding=ROUND_HALF_UP
-    )
+from helpers import round_4
 
 
 def logistics_calculate_prepayment(

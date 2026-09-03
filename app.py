@@ -93,7 +93,6 @@ def bitrix_test():
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
-# noinspection bad-argument-type
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
     # =====================================================

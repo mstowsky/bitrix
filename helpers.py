@@ -1,4 +1,4 @@
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 
 # =========================================================
@@ -8,7 +8,6 @@ from decimal import Decimal, InvalidOperation
 def to_decimal(value, default=Decimal("0")):
     """
     Безопасно преобразует значение в Decimal.
-
     None и пустая строка -> default.
     """
 
@@ -28,8 +27,14 @@ def to_decimal(value, default=Decimal("0")):
 def decimal_to_bitrix_price(value):
     """
     Подготавливает Decimal для передачи цены в Bitrix24.
-
     Цена округляется до 2 знаков после запятой.
     """
 
     return value.quantize(Decimal("0.01"))
+
+
+def round_4(value):
+    return value.quantize(
+        Decimal("0.0001"),
+        rounding=ROUND_HALF_UP
+    )
