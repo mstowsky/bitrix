@@ -8,6 +8,7 @@ from helpers import decimal_to_bitrix_price, to_decimal
 from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
 
+
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
 
@@ -95,6 +96,7 @@ def bitrix_test():
 
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
+
     # =====================================================
     # 3.1.1. ПОЛУЧАЕМ ID СДЕЛКИ ИЗ URL
     # =====================================================
@@ -228,7 +230,7 @@ def calculate_deal():
             }, 400
 
         # =================================================
-        # 3.1.5. ПОЛУЧАЕМ ПАРАМЕТРЫ ЛОГИСТИКИ ИЗ КАРТОЧКИ СДЕЛКИ BITRIX
+        # 3.1.5. ПОЛУЧАЕМ ПАРАМЕТРЫ ЛОГИСТИКИ
         # =================================================
 
         print("========================================")
@@ -262,25 +264,31 @@ def calculate_deal():
 
         # -------------------------------------------------
         # Форма оплаты
+        #
         # 73 — Предоплата 100%
         # 71 — Предоплата + постоплата
         # 75 — Постоплата 100%
         # -------------------------------------------------
+
         payment_type = deal.get("UF_CRM_1759988165")
 
-        # Формируем словарь названий форм оплаты
         payment_type_names = {
             "73": "Предоплата 100%",
             "71": "Предоплата + постоплата",
             "75": "Постоплата 100%",
         }
 
-        if (payment_type == "71") or (payment_type == "75"):
+        if (
+                payment_type == "71"
+                or payment_type == "75"
+        ):
             is_post_payment = True
         else:
             is_post_payment = False
 
-        print("Logistics parameters from Bitrix deal card:")
+        print(
+            "Logistics parameters from Bitrix deal card:"
+        )
         print("cnyrub_rate =", cnyrub_rate)
         print("exchange_percent =", exchange_percent)
         print("shipment_per_1kg_cny =", shipment_per_1kg_cny)
@@ -315,9 +323,7 @@ def calculate_deal():
             #
             # Нужна для rollback.
             #
-            # ВАЖНО:
-            # PRICE в товарной строке Битрикс —
-            # это цена ОДНОЙ единицы.
+            # PRICE — цена одной единицы.
             # =================================================
 
             current_deal_price = to_decimal(
@@ -528,7 +534,7 @@ def calculate_deal():
             print("Parent product ID:", parent_id)
 
             # =================================================
-            # 3.1.10. ПОЛУЧАЕМ РОДИТЕЛЬСКИЙ ТОВАР
+            # 3.1.10. ПОЛУЧАЕМ ТОВАР ДЛЯ ОПРЕДЕЛЕНИЯ ЦЕНЫ
             # =================================================
 
             if parent_id:
@@ -634,10 +640,9 @@ def calculate_deal():
                 }, 400
 
             # =================================================
-            # 3.1.11. ПОЛУЧАЕМ СВОЙСТВО "ЦЕНА В ЮАНЯХ"
+            # 3.1.11. ПОЛУЧАЕМ PROPERTY53
             #
-            # PROPERTY ID = 53
-            # REST-поле = property53
+            # "Цена в юанях"
             # =================================================
 
             property_53 = price_product.get(
@@ -675,7 +680,7 @@ def calculate_deal():
                 }, 404
 
             # =================================================
-            # 3.1.12. ИЗВЛЕКАЕМ ЗНАЧЕНИЕ PROPERTY53
+            # 3.1.12. ИЗВЛЕКАЕМ VALUE PROPERTY53
             # =================================================
 
             if isinstance(property_53, dict):
@@ -724,10 +729,9 @@ def calculate_deal():
                 }, 404
 
             # =================================================
-            # 3.1.13. ПОЛУЧАЕМ СВОЙСТВО "ВЕС УПАКОВКИ (КГ)"
+            # 3.1.13. ПОЛУЧАЕМ PROPERTY57
             #
-            # PROPERTY ID = 57
-            # REST-поле = property57
+            # "Вес упаковки (кг)"
             # =================================================
 
             property_57 = price_product.get(
@@ -769,14 +773,12 @@ def calculate_deal():
                 }, 404
 
             # =================================================
-            # 3.1.14. ИЗВЛЕКАЕМ ЗНАЧЕНИЕ PROPERTY57
+            # 3.1.14. ИЗВЛЕКАЕМ VALUE PROPERTY57
             # =================================================
 
             if isinstance(property_57, dict):
 
-                product_package_weight = property_57.get(
-                    "value"
-                )
+                product_package_weight = (property_57.get("value"))
 
             else:
 
@@ -824,9 +826,31 @@ def calculate_deal():
             # 3.1.15. ПРЕОБРАЗУЕМ В DECIMAL
             # =================================================
 
-            product_package_weight = to_decimal(
-                product_package_weight
-            )
+            try:
+
+                product_package_weight = to_decimal(
+                    product_package_weight
+                )
+
+            except ValueError:
+
+                print("VALIDATION ERROR:")
+                print("Некорректный вес упаковки")
+                print("Weight:", product_package_weight)
+
+                return {
+                    "status": "ERROR",
+                    "message": (
+                        "Вес упаковки "
+                        "не является числом"
+                    ),
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "product_package_weight": str(
+                        product_package_weight
+                    )
+                }, 400
 
             # =================================================
             # 3.1.16. ПРЕОБРАЗУЕМ ЦЕНУ В DECIMAL
@@ -914,9 +938,8 @@ def calculate_deal():
                     "cnyrub_rate": str(cnyrub_rate)
                 }, 400
 
-
             # =================================================
-            # 3.1.18. РАСЧЁТ ЧЕРЕЗ LOGISTICS.PY
+            # 3.1.18. РАСЧЁТ
             # =================================================
 
             print("----------------------------------------")
@@ -930,18 +953,10 @@ def calculate_deal():
             print("Shipment price RF:", shipment_price_rf)
             print("payment_type =", payment_type, payment_type_names.get(payment_type))
 
-            # -------------------------------------------------
-            # Основной расчёт логистики
-            #
-            # logistics_calculate_prepayment() возвращает
-            # общую финальную стоимость ВСЕГО количества
-            # данного товара.
-            # -------------------------------------------------
-
-            # Количество номенклатур (строк товаров в сделке)
+            # Количество товарных позиций
             product_positions_count = len(products)
 
-            # Расчет финальной стоимости номенклатуры (строки товара в сделке)
+            # Получаем общую стоимость
             final_price = logistics_calculate(
                 product_quantity,
                 product_price_cny_per_one,
@@ -955,95 +970,24 @@ def calculate_deal():
                 is_post_payment
             )
 
-
             # =================================================
-            # 3.1.19. ПРОВЕРЯЕМ РЕЗУЛЬТАТ РАСЧЁТА
-            # =================================================
-
-            if final_price is None:
-                print("VALIDATION ERROR:")
-                print(
-                    "logistics_calculate_prepayment "
-                    "вернула None"
-                )
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Функция расчёта логистики "
-                        "не вернула результат"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name
-                }, 400
-
-            try:
-
-                final_price = to_decimal(
-                    final_price
-                )
-
-            except ValueError as e:
-
-                print("VALIDATION ERROR:")
-                print(
-                    "Функция расчёта логистики "
-                    "вернула некорректное значение"
-                )
-                print("Result:", final_price)
-                print("Error:", str(e))
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Функция расчёта логистики "
-                        "вернула некорректное значение"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "calculation_result": str(final_price)
-                }, 400
-
-            # =================================================
-            # 3.1.20. ПОЛУЧАЕМ ОБЩУЮ И ЦЕНУ ЗА ЕДИНИЦУ
-            #
-            # ВАЖНО:
-            #
-            # logistics_calculate_prepayment() считает
-            # ОБЩУЮ стоимость всего количества товара.
-            #
-            # Битрикс в поле PRICE ожидает цену ОДНОЙ
-            # единицы товара.
-            #
-            # Поэтому здесь делим общую стоимость
-            # на количество.
+            # 3.1.19. ОБЩАЯ ЦЕНА И ЦЕНА ЗА ЕДИНИЦУ
             # =================================================
 
             final_price_total = final_price
 
             final_price_per_one = (
-                    final_price_total /
-                    product_quantity
-            )
-
-            # =================================================
-            # 3.1.21. ОКРУГЛЯЕМ ВЕЛИЧИНЫ
-            # =================================================
-
-            final_price_total = decimal_to_bitrix_price(
-                final_price_total
-            )
-
-            final_price_per_one = decimal_to_bitrix_price(
-                final_price_per_one
+                final_price_total /
+                product_quantity
             )
 
             print("----------------------------------------")
-            print("CALCULATION RESULT")
+            print("CALCULATION RESULT BEFORE ROUNDING")
             print("Product:", product_name)
-            print("Quantity:", product_quantity)
+            print(
+                "Quantity:",
+                product_quantity
+            )
             print(
                 "Calculated final price TOTAL:",
                 final_price_total
@@ -1055,41 +999,52 @@ def calculate_deal():
             print("----------------------------------------")
 
             # =================================================
+            # 3.1.20. ФИНАЛЬНОЕ ОКРУГЛЕНИЕ
+            #
+            # Только здесь преобразуем цену в формат
+            # Битрикс (обычно 2 знака после запятой).
+            # =================================================
+
+            final_price_per_one_bitrix = (
+                decimal_to_bitrix_price(
+                    final_price_per_one
+                )
+            )
+
+            print("----------------------------------------")
+            print("FINAL PRICE FOR BITRIX")
+            print(
+                "Product:",
+                product_name
+            )
+            print(
+                "Unrounded total:",
+                final_price_total
+            )
+            print(
+                "Unrounded per one:",
+                final_price_per_one
+            )
+            print(
+                "Rounded per one:",
+                final_price_per_one_bitrix
+            )
+            print("----------------------------------------")
+
+            # =================================================
             # 3.1.22. СОХРАНЯЕМ ТОВАР
-            #
-            # current_deal_price нужен для rollback.
-            #
-            # final_price_total —
-            # общая стоимость всей партии.
-            #
-            # final_price_per_one —
-            # цена одной единицы, которую передадим
-            # в Bitrix24.
             # =================================================
 
             calculated_products.append({
                 "row_id": row_id,
                 "product_id": product_id,
                 "product_name": product_name,
-
-                "product_quantity": int(product_quantity),
-
-                "current_deal_price": (
-                    decimal_to_bitrix_price(
-                        current_deal_price
-                    )
-                ),
-
-                "original_price": (
-                    decimal_to_bitrix_price(
-                        product_price_cny_per_one
-                    )
-                ),
-
+                "product_quantity": product_quantity,
+                "current_deal_price":current_deal_price
+                "original_price": product_price_cny_per_one,
                 "final_price": final_price_total,
-
                 "final_price_per_one": final_price_per_one,
-
+                "final_price_per_one_bitrix": final_price_per_one_bitrix,
                 "price_product_id": price_product_id
             })
 
@@ -1099,10 +1054,7 @@ def calculate_deal():
 
         print("========================================")
         print("VALIDATION: OK")
-        print(
-            "All products passed validation:",
-            len(calculated_products)
-        )
+        print("All products passed validation:", len(calculated_products))
         print("========================================")
 
         # =========================================================
@@ -1110,53 +1062,39 @@ def calculate_deal():
         # =========================================================
 
         update_results = []
-
         updated_products = []
-
         update_error = None
 
         for product in calculated_products:
-
             row_id = product["row_id"]
 
             # =================================================
             # 3.2.1. ПОЛУЧАЕМ ЦЕНУ ДЛЯ ОБНОВЛЕНИЯ
-            #
-            # final_price — общая стоимость.
-            #
-            # В PRICE Битрикса передаём именно
-            # final_price_per_one.
             # =================================================
 
-            final_price_total = product["final_price"]
+            final_price_total = product["final_price" ]
             final_price_per_one = product["final_price_per_one"]
+            final_price_per_one_bitrix = product["final_price_per_one_bitrix"]
 
             print("----------------------------------------")
             print("Updating product:")
             print("Product:", product["product_name"])
             print("Row ID:", row_id)
-            print(
-                "Quantity:",
-                product["product_quantity"]
-            )
-            print(
-                "Total price:",
-                final_price_total
-            )
-            print(
-                "Price per one:",
-                final_price_per_one
-            )
+            print("Quantity:", product["product_quantity"])
+            print("Unrounded total:", final_price_total)
+            print("Unrounded price per one:", final_price_per_one)
+            print("Bitrix price per one:", final_price_per_one_bitrix)
 
             try:
-
                 update_response = requests.post(
                     BITRIX_WEBHOOK_URL
                     + "crm.item.productrow.update.json",
                     json={
                         "id": int(row_id),
                         "fields": {
-                            "price": str(final_price_per_one)
+                            "price": str(
+                                final_price_per_one_bitrix
+                            )
                         }
                     },
                     timeout=10
@@ -1198,6 +1136,7 @@ def calculate_deal():
             # =================================================
 
             if "error" in update_data:
+
                 error_message = update_data.get(
                     "error_description",
                     update_data.get("error")
@@ -1221,13 +1160,7 @@ def calculate_deal():
             try:
 
                 actual_price = to_decimal(
-                    update_data[
-                        "result"
-                    ][
-                        "productRow"
-                    ][
-                        "price"
-                    ]
+                    update_data["result"]["productRow"]["price"]
                 )
 
             except (
@@ -1239,12 +1172,9 @@ def calculate_deal():
                 print("========================================")
                 print("UPDATE VERIFICATION ERROR")
                 print("Не удалось получить фактическую цену")
-                print(
-                    "Product:",
-                    product["product_name"]
-                )
+                print("Product:", product["product_name"])
                 print("Row ID:", row_id)
-                print("Error:", str(e))
+                print("Error:", str(e) )
                 print("========================================")
 
                 update_error = {
@@ -1260,7 +1190,7 @@ def calculate_deal():
 
             print(
                 "Expected price per one:",
-                final_price_per_one
+                final_price_per_one_bitrix
             )
 
             print(
@@ -1269,18 +1199,24 @@ def calculate_deal():
             )
 
             if (
-                    decimal_to_bitrix_price(actual_price)
+                    decimal_to_bitrix_price(
+                        actual_price
+                    )
                     !=
                     decimal_to_bitrix_price(
-                        final_price_per_one
+                        final_price_per_one_bitrix
                     )
             ):
+
                 print("========================================")
                 print("UPDATE VERIFICATION ERROR")
-                print("Цена после обновления не совпадает")
+                print(
+                    "Цена после обновления "
+                    "не совпадает"
+                )
                 print(
                     "Expected price per one:",
-                    final_price_per_one
+                    final_price_per_one_bitrix
                 )
                 print(
                     "Actual price per one:",
@@ -1291,14 +1227,17 @@ def calculate_deal():
                 update_error = {
                     "type": "verification",
                     "message": (
-                        "Фактическая цена после обновления "
-                        "не совпадает с ожидаемой"
+                        "Фактическая цена после "
+                        "обновления не совпадает "
+                        "с ожидаемой"
                     ),
                     "product": product,
                     "expected_price": str(
-                        final_price_per_one
+                        final_price_per_one_bitrix
                     ),
-                    "actual_price": str(actual_price)
+                    "actual_price": str(
+                        actual_price
+                    )
                 }
 
                 break
@@ -1310,7 +1249,30 @@ def calculate_deal():
 
             update_results.append({
                 **product,
-                "status": "OK"
+                "status": "OK",
+
+                # Для JSON-ответа Decimal лучше
+                # преобразовать в строку.
+                "product_quantity": str(
+                    product["product_quantity"]
+                ),
+                "current_deal_price": str(
+                    product["current_deal_price"]
+                ),
+                "original_price": str(
+                    product["original_price"]
+                ),
+                "final_price": str(
+                    product["final_price"]
+                ),
+                "final_price_per_one": str(
+                    product["final_price_per_one"]
+                ),
+                "final_price_per_one_bitrix": str(
+                    product[
+                        "final_price_per_one_bitrix"
+                    ]
+                )
             })
 
         # =========================================================
@@ -1325,25 +1287,39 @@ def calculate_deal():
             print("========================================")
 
             # Отправляем уведомление
-            notification_sent = send_deal_calculated_success_notification(
-                BITRIX_WEBHOOK_URL,
-                deal_id,
-                deal.get("TITLE", "Без названия"),
-                assigned_by_id
+            notification_sent = (
+                send_deal_calculated_success_notification(
+                    BITRIX_WEBHOOK_URL,
+                    deal_id,
+                    deal.get(
+                        "TITLE",
+                        "Без названия"
+                    ),
+                    assigned_by_id
+                )
             )
 
             if notification_sent:
-                print("Notification send result: OK")
+                print(
+                    "Notification send result: OK"
+                )
             else:
-                print("Notification send result: NOT OK")
+                print(
+                    "Notification send result: NOT OK"
+                )
 
+            # =================================================
             # Добавляем комментарий к сделке
-            comment_text = ("Сделка пересчитана ботом.\n"
+            # =================================================
+
+            comment_text = (
+                "Сделка пересчитана ботом.\n"
                 f"Курс CNY/RUB (F): {cnyrub_rate}\n"
-                f"Затраты на перевод (H): {exchange_percent}\n"
-                f"Вес упаковки, кг (J): {product_package_weight}\n"
+                f"Затраты на перевод (H): "
+                f"{exchange_percent}\n"
                 f"Наценка (N): {margin}\n"
-                f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
+                f"Стоимость доставки по РФ, руб: "
+                f"{shipment_price_rf}\n"
                 f"Форма оплаты: {payment_type_names.get(payment_type)}"
             )
 
@@ -1354,11 +1330,18 @@ def calculate_deal():
             )
 
             if deal_comment_added:
-                print("Comment add result: OK")
+                print(
+                    "Comment add result: OK"
+                )
             else:
-                print("Comment add result: NOT OK")
+                print(
+                    "Comment add result: NOT OK"
+                )
 
-            # Возвращаем результат после уведомления и комментария
+            # =================================================
+            # Возвращаем результат
+            # =================================================
+
             return {
                 "status": "OK",
                 "deal_id": deal_id,
@@ -1367,14 +1350,15 @@ def calculate_deal():
                 "deal_comment_added": deal_comment_added,
 
                 "logistics": {
-                    "cnyrub_rate": str(cnyrub_rate),
+                    "cnyrub_rate": str(
+                        cnyrub_rate
+                    ),
                     "exchange_percent": str(
                         exchange_percent
                     ),
-                    "product_package_weight": str(
-                        product_package_weight
-                    ),
-                    "margin": str(margin)
+                    "margin": str(
+                        margin
+                    )
                 },
 
                 "products": update_results
@@ -1397,20 +1381,26 @@ def calculate_deal():
 
             # =================================================
             # 3.4.1. ПОЛУЧАЕМ ИСХОДНУЮ ЦЕНУ
-            #
-            # current_deal_price — это исходная цена ОДНОЙ
-            # единицы товара в Битрикс.
-            #
-            # Именно её и восстанавливаем.
             # =================================================
 
-            old_price = product["current_deal_price"]
+            old_price = product[
+                "current_deal_price"
+            ]
 
             print("----------------------------------------")
             print("Rollback product:")
-            print("Product:", product["product_name"])
-            print("Row ID:", row_id)
-            print("Restoring price:", old_price)
+            print(
+                "Product:",
+                product["product_name"]
+            )
+            print(
+                "Row ID:",
+                row_id
+            )
+            print(
+                "Restoring price:",
+                old_price
+            )
 
             try:
 
@@ -1432,9 +1422,12 @@ def calculate_deal():
                 print(rollback_response.text)
 
                 if "error" in rollback_data:
-                    rollback_error = rollback_data.get(
-                        "error_description",
-                        rollback_data.get("error")
+
+                    rollback_error = (
+                        rollback_data.get(
+                            "error_description",
+                            rollback_data.get("error")
+                        )
                     )
 
                     print("ROLLBACK ERROR:")
@@ -1442,10 +1435,12 @@ def calculate_deal():
 
                     rollback_results.append({
                         "row_id": row_id,
-                        "product_id": product["product_id"],
-                        "product_name": (
-                            product["product_name"]
-                        ),
+                        "product_id": product[
+                            "product_id"
+                        ],
+                        "product_name": product[
+                            "product_name"
+                        ],
                         "status": "ERROR",
                         "message": rollback_error
                     })
@@ -1454,14 +1449,16 @@ def calculate_deal():
 
                 try:
 
-                    rollback_actual_price = to_decimal(
-                        rollback_data[
-                            "result"
-                        ][
-                            "productRow"
-                        ][
-                            "price"
-                        ]
+                    rollback_actual_price = (
+                        to_decimal(
+                            rollback_data[
+                                "result"
+                            ][
+                                "productRow"
+                            ][
+                                "price"
+                            ]
+                        )
                     )
 
                 except (
@@ -1477,18 +1474,24 @@ def calculate_deal():
                         "Не удалось получить "
                         "фактическую цену после rollback"
                     )
-                    print("Error:", str(e))
+                    print(
+                        "Error:",
+                        str(e)
+                    )
 
                     rollback_results.append({
                         "row_id": row_id,
-                        "product_id": product["product_id"],
-                        "product_name": (
-                            product["product_name"]
-                        ),
+                        "product_id": product[
+                            "product_id"
+                        ],
+                        "product_name": product[
+                            "product_name"
+                        ],
                         "status": "ERROR",
                         "message": (
                             "Не удалось получить "
-                            "фактическую цену после rollback"
+                            "фактическую цену после "
+                            "rollback"
                         )
                     })
 
@@ -1513,23 +1516,29 @@ def calculate_deal():
                             old_price
                         )
                 ):
+
                     print(
-                        "Rollback price verification: ERROR"
+                        "Rollback price "
+                        "verification: ERROR"
                     )
 
                     rollback_results.append({
                         "row_id": row_id,
-                        "product_id": product["product_id"],
-                        "product_name": (
-                            product["product_name"]
-                        ),
+                        "product_id": product[
+                            "product_id"
+                        ],
+                        "product_name": product[
+                            "product_name"
+                        ],
                         "status": "ERROR",
                         "message": (
                             "Фактическая цена после "
                             "rollback не совпадает "
                             "с исходной"
                         ),
-                        "expected_price": str(old_price),
+                        "expected_price": str(
+                            old_price
+                        ),
                         "actual_price": str(
                             rollback_actual_price
                         )
@@ -1538,61 +1547,78 @@ def calculate_deal():
                     continue
 
                 print(
-                    "Rollback price verification: OK"
+                    "Rollback price "
+                    "verification: OK"
                 )
                 print("Rollback: OK")
 
                 rollback_results.append({
                     "row_id": row_id,
-                    "product_id": product["product_id"],
-                    "product_name": (
-                        product["product_name"]
-                    ),
+                    "product_id": product[
+                        "product_id"
+                    ],
+                    "product_name": product[
+                        "product_name"
+                    ],
                     "status": "OK",
-                    "restored_price": str(old_price)
+                    "restored_price": str(
+                        old_price
+                    )
                 })
 
             except requests.RequestException as e:
 
-                print("ROLLBACK CONNECTION ERROR:")
+                print(
+                    "ROLLBACK CONNECTION ERROR:"
+                )
                 print(str(e))
 
                 rollback_results.append({
                     "row_id": row_id,
-                    "product_id": product["product_id"],
-                    "product_name": (
-                        product["product_name"]
-                    ),
+                    "product_id": product[
+                        "product_id"
+                    ],
+                    "product_name": product[
+                        "product_name"
+                    ],
                     "status": "ERROR",
                     "message": str(e)
                 })
 
             except ValueError as e:
 
-                print("ROLLBACK RESPONSE ERROR:")
+                print(
+                    "ROLLBACK RESPONSE ERROR:"
+                )
                 print(str(e))
 
                 rollback_results.append({
                     "row_id": row_id,
-                    "product_id": product["product_id"],
-                    "product_name": (
-                        product["product_name"]
-                    ),
+                    "product_id": product[
+                        "product_id"
+                    ],
+                    "product_name": product[
+                        "product_name"
+                    ],
                     "status": "ERROR",
                     "message": str(e)
                 })
 
             except Exception as e:
 
-                print("ROLLBACK EXCEPTION:")
+                print(
+                    "ROLLBACK EXCEPTION:"
+                )
                 print(str(e))
 
                 rollback_results.append({
                     "row_id": row_id,
-                    "product_id": product["product_id"],
-                    "product_name": (
-                        product["product_name"]
-                    ),
+                    "product_id": product[
+                        "product_id"
+                    ],
+                    "product_name": product[
+                        "product_name"
+                    ],
                     "status": "ERROR",
                     "message": str(e)
                 })
@@ -1611,7 +1637,9 @@ def calculate_deal():
 
         if rollback_errors:
 
-            print("ROLLBACK FINISHED WITH ERRORS")
+            print(
+                "ROLLBACK FINISHED WITH ERRORS"
+            )
 
         else:
 
@@ -1624,13 +1652,12 @@ def calculate_deal():
             "deal_id": deal_id,
             "message": (
                 "Ошибка при обновлении товара. "
-                "Выполнен откат ранее изменённых цен."
+                "Выполнен откат ранее "
+                "изменённых цен."
             ),
             "update_error": {
                 "product_id": update_error["product"]["product_id"],
-                "product_name": (
-                    update_error["product"]["product_name"]
-                ),
+                "product_name": update_error["product"]["product_name"],
                 "row_id": update_error["product"]["row_id"],
                 "message": update_error["message"]
             },
@@ -1658,7 +1685,11 @@ def calculate_deal():
     # 3.7. ОШИБКА ОБРАБОТКИ ДАННЫХ
     # =========================================================
 
-    except (TypeError, ValueError, InvalidOperation) as e:
+    except (
+            TypeError,
+            ValueError,
+            InvalidOperation
+    ) as e:
 
         print("========================================")
         print("DATA PROCESSING ERROR")
@@ -1703,6 +1734,7 @@ def index():
 # =========================================================
 
 if __name__ == "__main__":
+
     port = int(
         os.environ.get(
             "PORT",

@@ -1,10 +1,8 @@
 from decimal import Decimal
 
-from helpers import round_4
-
 
 def logistics_calculate(
-        product_quantity: int,
+        product_quantity: Decimal,
         product_price_cny_per_one: Decimal,
         cnyrub_rate: Decimal,
         exchange_percent: Decimal,
@@ -14,11 +12,12 @@ def logistics_calculate(
         shipment_price_rf: Decimal,
         product_positions_count: int,
         is_post_payment: bool = False
-):
+) -> Decimal:
+
     # =========================================================
     # Столбец E
     # =========================================================
-    product_price_cny_total = round_4(
+    product_price_cny_total = (
         product_quantity *
         product_price_cny_per_one
     )
@@ -26,7 +25,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец G
     # =========================================================
-    product_source_price_rub = round_4(
+    product_source_price_rub = (
         product_price_cny_total *
         cnyrub_rate
     )
@@ -34,7 +33,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец I
     # =========================================================
-    product_price_rub_after_exchange = round_4(
+    product_price_rub_after_exchange = (
         product_source_price_rub /
         exchange_percent -
         product_source_price_rub
@@ -43,7 +42,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец K
     # =========================================================
-    shipment_per_1kg_rub = round_4(
+    shipment_per_1kg_rub = (
         shipment_per_1kg_cny *
         cnyrub_rate
     )
@@ -51,7 +50,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец L
     # =========================================================
-    shipment_china_to_izhevsk = round_4(
+    shipment_china_to_izhevsk = (
         shipment_per_1kg_rub *
         product_package_weight
     )
@@ -59,7 +58,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец M
     # =========================================================
-    purchase_amount_to_suppliers = round_4(
+    purchase_amount_to_suppliers = (
         product_price_rub_after_exchange +
         product_source_price_rub +
         shipment_china_to_izhevsk
@@ -68,7 +67,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец N
     # =========================================================
-    margin_amount = round_4(
+    margin_amount = (
         purchase_amount_to_suppliers *
         margin
     )
@@ -76,7 +75,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец O
     # =========================================================
-    product_prefinal_price = round_4(
+    product_prefinal_price = (
         purchase_amount_to_suppliers +
         margin_amount
     )
@@ -84,10 +83,11 @@ def logistics_calculate(
     # =========================================================
     # Столбец P
     # =========================================================
-    nds_delta = round_4(
+    nds_delta = (
         product_prefinal_price /
         Decimal("122") *
-        Decimal("22") -
+        Decimal("22")
+        -
         purchase_amount_to_suppliers /
         Decimal("122") *
         Decimal("22")
@@ -98,7 +98,7 @@ def logistics_calculate(
     # =========================================================
     income_tax = Decimal("0.25")
 
-    income_tax_amount = round_4(
+    income_tax_amount = (
         margin_amount *
         income_tax
     )
@@ -110,17 +110,21 @@ def logistics_calculate(
     # между всеми товарными позициями.
     # =========================================================
 
-    shipment_price_rf_per_position = round_4(
+    shipment_price_rf_per_position = (
         shipment_price_rf /
-        product_positions_count
+        Decimal(product_positions_count)
     )
 
     # =========================================================
     # Столбец R
-    # Финальная стоимость товара, включая доставку по РФ.
+    #
+    # Финальная стоимость товара,
+    # включая доставку по РФ.
+    #
+    # НИКАКОГО ОКРУГЛЕНИЯ.
     # =========================================================
 
-    product_final_price = round_4(
+    product_final_price = (
         product_prefinal_price +
         nds_delta +
         income_tax_amount +
@@ -215,23 +219,35 @@ def logistics_calculate(
 
     print("=================================================", flush=True)
 
+    # =========================================================
+    # ПРЕДОПЛАТА
+    # =========================================================
+
     if not is_post_payment:
         return product_final_price
 
-    else:
-        # Процент кредита
-        credit_percent = Decimal("0.25")
+    # =========================================================
+    # ПОСТОПЛАТА
+    # =========================================================
 
-        # Количество дней доставки
-        shipment_days_count = Decimal("60")
+    # Процент кредита
+    credit_percent = Decimal("0.25")
 
-        # Конечная цена товара с постоплатой
-        product_final_price_post_payment = (
-            product_final_price +
-            round_4(
-                purchase_amount_to_suppliers *
-                credit_percent / 365 *
-                shipment_days_count
-            )
-        )
-        return product_final_price_post_payment
+    # Количество дней доставки
+    shipment_days_count = Decimal("60")
+
+    # Стоимость кредита
+    credit_amount = (
+        purchase_amount_to_suppliers *
+        credit_percent /
+        Decimal("365") *
+        shipment_days_count
+    )
+
+    # Конечная цена товара с постоплатой
+    product_final_price_post_payment = (
+        product_final_price +
+        credit_amount
+    )
+
+    return product_final_price_post_payment
