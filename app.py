@@ -1040,7 +1040,7 @@ def calculate_deal():
                 "product_id": product_id,
                 "product_name": product_name,
                 "product_quantity": product_quantity,
-                "current_deal_price":current_deal_price,
+                "current_deal_price": current_deal_price,
                 "original_price": product_price_cny_per_one,
                 "final_price": final_price_total,
                 "final_price_per_one": final_price_per_one,
