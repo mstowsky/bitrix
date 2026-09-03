@@ -265,6 +265,26 @@ def calculate_deal():
         # -------------------------------------------------
         shipment_price_rf = to_decimal(deal.get("UF_CRM_1788338570"))
 
+        # -------------------------------------------------
+        # Форма оплаты
+        # 73 — Предоплата 100%
+        # 71 — Предоплата + постоплата
+        # 75 — Постоплата 100%
+        # -------------------------------------------------
+        payment_type = deal.get("UF_CRM_1759988165")
+
+        # Формируем словарь названий форм оплаты
+        payment_type_names = {
+            "73": "Предоплата 100%",
+            "71": "Предоплата + постоплата",
+            "75": "Постоплата 100%",
+        }
+
+        if (payment_type == "71") or (payment_type == "75"):
+            is_postpayment = True
+        else:
+            is_postpayment = False
+
         print("Logistics parameters from Bitrix deal card:")
         print("cnyrub_rate =", cnyrub_rate)
         print("exchange_percent =", exchange_percent)
@@ -272,6 +292,7 @@ def calculate_deal():
         print("shipment_per_1kg_cny =", shipment_per_1kg_cny)
         print("margin =", margin)
         print("shipment_price_rf =", shipment_price_rf)
+        print("payment_type =", payment_type, payment_type_names.get(payment_type))
 
         # =================================================
         # 3.1.6. ХРАНИМ ПОДГОТОВЛЕННЫЕ ТОВАРЫ
@@ -826,6 +847,7 @@ def calculate_deal():
             print("Package weight:", product_package_weight)
             print("Margin:", margin)
             print("Shipment price RF:", shipment_price_rf)
+            print("payment_type =", payment_type, payment_type_names.get(payment_type))
 
             # -------------------------------------------------
             # Основной расчёт логистики
@@ -848,7 +870,8 @@ def calculate_deal():
                 shipment_per_1kg_cny,
                 margin,
                 shipment_price_rf,
-                product_positions_count
+                product_positions_count,
+                is_postpayment
             )
 
 
@@ -1239,7 +1262,8 @@ def calculate_deal():
                 f"Затраты на перевод (H): {exchange_percent}\n"
                 f"Вес упаковки, кг (J): {product_package_weight}\n"
                 f"Наценка (N): {margin}\n"
-                f"Стоимость доставки по РФ, руб: {shipment_price_rf}"
+                f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
+                f"Форма оплаты: {payment_type_names.get(payment_type)}"
             )
 
             deal_comment_added = deal_add_comment(

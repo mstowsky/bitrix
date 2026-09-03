@@ -38,17 +38,17 @@ def get_deal_custom_fields():
         print(f'Тип:      {field_type}')
 
         # Если поле является списком
-        # if field_type == 'enumeration':
-        #     enum_values = field.get('ENUM', [])
-        #
-        #     print('Значения списка:')
-        #
-        #     for enum_value in enum_values:
-        #         enum_id = enum_value.get('ID', '')
-        #         enum_name = enum_value.get('VALUE', '')
-        #
-        #         print(f'  ID: {enum_id} — {enum_name}')
+        if field_type == 'enumeration':
+            list_values = field.get('LIST', [])
+
+            print('Значения списка:')
+
+            for item in list_values:
+                item_id = item.get('ID', '')
+                item_value = item.get('VALUE', '')
+
+                print(f'  ID: {item_id} — {item_value}')
 
         print('-' * 100)
 
-get_deal_custom_fields()
+# get_deal_custom_fields()
