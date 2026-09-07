@@ -195,5 +195,5 @@ def get_cnyrub_rate(test=False):
     return Decimal(str(price))
 
 
-# print(investingcom_cnyrub())
-# investingcom_cnyrub(test=True)
+# print(get_cnyrub_rate())
+get_cnyrub_rate(test=True)

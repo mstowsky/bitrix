@@ -1,39 +1,40 @@
-import requests
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-BITRIX_WEBHOOK_URL = 'https://promdelo.bitrix24.ru/rest/63/bpaxrlnugd1unezw/'
 
-def get_deal_custom_fields():
-    url = f'{BITRIX_WEBHOOK_URL}crm.deal.userfield.list.json'
+# =========================================================
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# =========================================================
 
-    params = {
-        'filter[LANG]': 'ru'
-    }
+def to_decimal(value, default=Decimal("0")):
+    """
+    Безопасно преобразует значение в Decimal.
+    None и пустая строка -> default.
+    """
 
-    response = requests.get(url, params=params, timeout=10)
-    response.raise_for_status()
+    if value is None or value == "":
+        return default
 
-    data = response.json()
+    try:
+        return Decimal(str(value))
 
-    if 'error' in data:
-        print('Ошибка Bitrix24:')
-        print(data)
-        return
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(
+            f"Невозможно преобразовать значение "
+            f"'{value}' в Decimal"
+        )
 
-    fields = data.get('result', [])
 
-    print(f'Найдено пользовательских полей: {len(fields)}')
-    print('-' * 100)
+def decimal_to_bitrix_price(value):
+    """
+    Подготавливает Decimal для передачи цены в Bitrix24.
+    Цена округляется до 2 знаков после запятой.
+    """
 
-    for field in fields:
-        code = field.get('FIELD_NAME', '')
+    return value.quantize(Decimal("0.01"))
 
-        if not code.startswith('UF_CRM_'):
-            continue
 
-        name = field.get('EDIT_FORM_LABEL', '[без названия]')
-        field_type = field.get('USER_TYPE_ID', '')
-
-        print(f'Код:      {code}')
-        print(f'Название: {name}')
-        print(f'Тип:      {field_type}')
-        print('-' * 100)
+def round_4(value):
+    return value.quantize(
+        Decimal("0.0001"),
+        rounding=ROUND_HALF_UP
+    )
