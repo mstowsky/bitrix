@@ -154,6 +154,118 @@ def bitrix_request(method, endpoint, **kwargs):
 
         raise
 
+
+def bitrix_batch(commands):
+    """
+    Выполняет команды Bitrix24 через batch.
+    Максимум 50 команд за один batch-запрос.
+    При большем количестве команд список автоматически
+    разбивается на несколько batch-запросов.
+    """
+
+    results = {}
+
+    commands = list(commands.items())
+
+    for batch_start in range(0, len(commands), 50):
+
+        batch_commands = dict(
+            commands[batch_start:batch_start + 50]
+        )
+
+        start_time = time.perf_counter()
+
+        try:
+
+            response = requests.post(
+                BITRIX_WEBHOOK_URL + "batch.json",
+                json={
+                    "halt": 0,
+                    "cmd": batch_commands
+                },
+                timeout=BITRIX_REQUEST_TIMEOUT
+            )
+
+            elapsed = time.perf_counter() - start_time
+
+            print(
+                f"BITRIX BATCH: "
+                f"commands={len(batch_commands)} | "
+                f"status={response.status_code} | "
+                f"time={elapsed:.3f}s"
+            )
+
+            response.raise_for_status()
+
+            data = response.json()
+
+            if "error" in data:
+
+                error_message = data.get(
+                    "error_description",
+                    data.get("error")
+                )
+
+                print(
+                    "BITRIX BATCH ERROR:",
+                    error_message
+                )
+
+                raise RuntimeError(error_message)
+
+            batch_result = data.get(
+                "result",
+                {}
+            )
+
+            batch_results = batch_result.get(
+                "result",
+                {}
+            )
+
+            batch_errors = batch_result.get(
+                "result_error",
+                {}
+            )
+
+            for command_name, command_error in batch_errors.items():
+
+                print(
+                    "BITRIX BATCH COMMAND ERROR:",
+                    command_name,
+                    command_error
+                )
+
+            results.update(batch_results)
+
+        except requests.Timeout:
+
+            elapsed = time.perf_counter() - start_time
+
+            print(
+                f"BITRIX BATCH TIMEOUT: "
+                f"commands={len(batch_commands)} | "
+                f"timeout={BITRIX_REQUEST_TIMEOUT} | "
+                f"time={elapsed:.3f}s"
+            )
+
+            raise
+
+        except requests.RequestException as e:
+
+            elapsed = time.perf_counter() - start_time
+
+            print(
+                f"BITRIX BATCH REQUEST ERROR: "
+                f"commands={len(batch_commands)} | "
+                f"time={elapsed:.3f}s | "
+                f"error={e}"
+            )
+
+            raise
+
+    return results
+
 # =========================================================
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
@@ -376,6 +488,133 @@ def calculate_deal():
         parent_products_cache = {}
 
         # =================================================
+        # 3.1.6.1. ПОЛУЧАЕМ ТОВАРЫ КАТАЛОГА BATCH-ЗАПРОСОМ
+        # =================================================
+
+        product_ids = set()
+
+        for product in products:
+
+            product_id = product.get("PRODUCT_ID")
+
+            if not product_id:
+                continue
+
+            try:
+
+                product_id_int = int(product_id)
+
+            except (ValueError, TypeError):
+
+                continue
+
+            product_ids.add(product_id_int)
+
+        catalog_commands = {
+            f"product_{product_id}": (
+                f"catalog.product.get?id={product_id}"
+            )
+            for product_id in product_ids
+        }
+
+        if catalog_commands:
+
+            catalog_batch_results = bitrix_batch(
+                catalog_commands
+            )
+
+            for product_id in product_ids:
+
+                catalog_result = catalog_batch_results.get(
+                    f"product_{product_id}"
+                )
+
+                if not catalog_result:
+                    continue
+
+                catalog_product = catalog_result.get(
+                    "product",
+                    {}
+                )
+
+                if catalog_product:
+
+                    catalog_products_cache[
+                        product_id
+                    ] = catalog_product
+
+        # =================================================
+        # 3.1.6.2. СОБИРАЕМ PARENT ID
+        # =================================================
+
+        parent_ids = set()
+
+        for catalog_product in catalog_products_cache.values():
+
+            parent_id_data = catalog_product.get(
+                "parentId"
+            )
+
+            if isinstance(parent_id_data, dict):
+
+                parent_id = parent_id_data.get(
+                    "value"
+                )
+
+            else:
+
+                parent_id = parent_id_data
+
+            if parent_id:
+
+                try:
+
+                    parent_id = int(parent_id)
+
+                except (ValueError, TypeError):
+
+                    continue
+
+                parent_ids.add(parent_id)
+
+        # =================================================
+        # 3.1.6.3. ПОЛУЧАЕМ РОДИТЕЛЬСКИЕ ТОВАРЫ BATCH-ЗАПРОСОМ
+        # =================================================
+
+        parent_commands = {
+            f"parent_{parent_id}": (
+                f"catalog.product.get?id={parent_id}"
+            )
+            for parent_id in parent_ids
+        }
+
+        if parent_commands:
+
+            parent_batch_results = bitrix_batch(
+                parent_commands
+            )
+
+            for parent_id in parent_ids:
+
+                parent_result = parent_batch_results.get(
+                    f"parent_{parent_id}"
+                )
+
+                if not parent_result:
+                    continue
+
+                parent_product = parent_result.get(
+                    "product",
+                    {}
+                )
+
+                if parent_product:
+
+                    parent_products_cache[
+                        parent_id
+                    ] = parent_product
+
+        # =================================================
         # 3.1.7. ПРОВЕРЯЕМ ВСЕ ТОВАРЫ
         # =================================================
 
@@ -536,73 +775,21 @@ def calculate_deal():
 
             else:
 
-                product_response = bitrix_request(
-                    "POST",
-                    "catalog.product.get",
-                    json={
-                        "id": product_id_int
-                    }
-                )
+                print("VALIDATION ERROR:")
+                print("Товар не найден в каталоге")
+                print("Product ID:", product_id)
+                print("Product name:", product_name)
 
-                product_data = product_response.json()
-
-                if "error" in product_data:
-                    print("VALIDATION ERROR:")
-                    print("Ошибка получения товара из каталога")
-                    print("Product ID:", product_id)
-                    print("Product name:", product_name)
-                    print(
-                        "Bitrix error:",
-                        product_data.get(
-                            "error_description",
-                            product_data.get("error")
-                        )
-                    )
-
-                    return {
-                        "status": "ERROR",
-                        "message": (
-                            "Ошибка получения "
-                            "товара из каталога"
-                        ),
-                        "row_id": row_id,
-                        "product_id": product_id,
-                        "product_name": product_name,
-                        "details": product_data.get(
-                            "error_description",
-                            product_data.get("error")
-                        )
-                    }, 400
-
-                catalog_product = product_data.get(
-                    "result",
-                    {}
-                ).get(
-                    "product",
-                    {}
-                )
-
-                if not catalog_product:
-                    print("VALIDATION ERROR:")
-                    print("Товар не найден в каталоге")
-                    print("Product ID:", product_id)
-                    print("Product name:", product_name)
-
-                    return {
-                        "status": "ERROR",
-                        "message": (
-                            "Товар не найден "
-                            "в каталоге"
-                        ),
-                        "row_id": row_id,
-                        "product_id": product_id,
-                        "product_name": product_name
-                    }, 404
-
-                catalog_products_cache[
-                    product_id_int
-                ] = catalog_product
-
+                return {
+                    "status": "ERROR",
+                    "message": (
+                        "Товар не найден "
+                        "в каталоге"
+                    ),
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name
+                }, 404
 
             # =================================================
             # 3.1.9. ОПРЕДЕЛЯЕМ РОДИТЕЛЬСКИЙ ТОВАР
@@ -667,80 +854,25 @@ def calculate_deal():
 
                 else:
 
-                    parent_response = bitrix_request(
-                        "POST",
-                        "catalog.product.get",
-                        json={
-                            "id": parent_id
-                        }
+                    print("VALIDATION ERROR:")
+                    print(
+                        "Не удалось получить "
+                        "родительский товар"
                     )
+                    print("Product ID:", product_id)
+                    print("Parent ID:", parent_id)
 
-                    parent_data = parent_response.json()
-
-                    if "error" in parent_data:
-                        print("VALIDATION ERROR:")
-                        print(
-                            "Ошибка получения "
-                            "родительского товара"
-                        )
-                        print("Product ID:", product_id)
-                        print("Parent ID:", parent_id)
-                        print(
-                            "Bitrix error:",
-                            parent_data.get(
-                                "error_description",
-                                parent_data.get("error")
-                            )
-                        )
-
-                        return {
-                            "status": "ERROR",
-                            "message": (
-                                "Ошибка получения "
-                                "родительского товара"
-                            ),
-                            "row_id": row_id,
-                            "product_id": product_id,
-                            "product_name": product_name,
-                            "parent_product_id": parent_id,
-                            "details": parent_data.get(
-                                "error_description",
-                                parent_data.get("error")
-                            )
-                        }, 400
-
-                    price_product = parent_data.get(
-                        "result",
-                        {}
-                    ).get(
-                        "product",
-                        {}
-                    )
-
-                    if not price_product:
-                        print("VALIDATION ERROR:")
-                        print(
+                    return {
+                        "status": "ERROR",
+                        "message": (
                             "Не удалось получить "
                             "родительский товар"
-                        )
-                        print("Product ID:", product_id)
-                        print("Parent ID:", parent_id)
-
-                        return {
-                            "status": "ERROR",
-                            "message": (
-                                "Не удалось получить "
-                                "родительский товар"
-                            ),
-                            "row_id": row_id,
-                            "product_id": product_id,
-                            "product_name": product_name,
-                            "parent_product_id": parent_id
-                        }, 400
-
-                    parent_products_cache[
-                        parent_id
-                    ] = price_product
+                        ),
+                        "row_id": row_id,
+                        "product_id": product_id,
+                        "product_name": product_name,
+                        "parent_product_id": parent_id
+                    }, 400
 
                 price_product_id = parent_id
 
