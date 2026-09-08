@@ -155,116 +155,73 @@ def bitrix_request(method, endpoint, **kwargs):
         raise
 
 
+BITRIX_BATCH_LIMIT = 50
+
 def bitrix_batch(commands):
     """
-    Выполняет команды Bitrix24 через batch.
-    Максимум 50 команд за один batch-запрос.
-    При большем количестве команд список автоматически
-    разбивается на несколько batch-запросов.
+    Выполняет команды Bitrix24 через batch API.
+
+    commands:
+        список кортежей:
+        [
+            ("command_key", "method?param=value"),
+            ...
+        ]
+
+    Bitrix24 позволяет максимум 50 команд
+    в одном batch-запросе.
     """
 
     results = {}
+    errors = {}
 
-    commands = list(commands.items())
+    for start in range(0, len(commands), BITRIX_BATCH_LIMIT):
 
-    for batch_start in range(0, len(commands), 50):
+        chunk = commands[
+            start:start + BITRIX_BATCH_LIMIT
+        ]
 
-        batch_commands = dict(
-            commands[batch_start:batch_start + 50]
+        chunk_commands = dict(chunk)
+
+        response = bitrix_request(
+            "POST",
+            "batch.json",
+            json={
+                "halt": 0,
+                "cmd": chunk_commands
+            }
         )
 
-        start_time = time.perf_counter()
+        data = response.json()
 
-        try:
+        if "error" in data:
 
-            response = requests.post(
-                BITRIX_WEBHOOK_URL + "batch.json",
-                json={
-                    "halt": 0,
-                    "cmd": batch_commands
-                },
-                timeout=BITRIX_REQUEST_TIMEOUT
+            error_message = data.get(
+                "error_description",
+                data.get("error")
             )
 
-            elapsed = time.perf_counter() - start_time
+            raise ValueError(error_message)
 
-            print(
-                f"BITRIX BATCH: "
-                f"commands={len(batch_commands)} | "
-                f"status={response.status_code} | "
-                f"time={elapsed:.3f}s"
-            )
+        result_data = data.get(
+            "result",
+            {}
+        )
 
-            response.raise_for_status()
+        chunk_results = result_data.get(
+            "result",
+            {}
+        )
 
-            data = response.json()
+        chunk_errors = result_data.get(
+            "result_error",
+            {}
+        )
 
-            if "error" in data:
+        results.update(chunk_results)
+        errors.update(chunk_errors)
 
-                error_message = data.get(
-                    "error_description",
-                    data.get("error")
-                )
-
-                print(
-                    "BITRIX BATCH ERROR:",
-                    error_message
-                )
-
-                raise RuntimeError(error_message)
-
-            batch_result = data.get(
-                "result",
-                {}
-            )
-
-            batch_results = batch_result.get(
-                "result",
-                {}
-            )
-
-            batch_errors = batch_result.get(
-                "result_error",
-                {}
-            )
-
-            for command_name, command_error in batch_errors.items():
-
-                print(
-                    "BITRIX BATCH COMMAND ERROR:",
-                    command_name,
-                    command_error
-                )
-
-            results.update(batch_results)
-
-        except requests.Timeout:
-
-            elapsed = time.perf_counter() - start_time
-
-            print(
-                f"BITRIX BATCH TIMEOUT: "
-                f"commands={len(batch_commands)} | "
-                f"timeout={BITRIX_REQUEST_TIMEOUT} | "
-                f"time={elapsed:.3f}s"
-            )
-
-            raise
-
-        except requests.RequestException as e:
-
-            elapsed = time.perf_counter() - start_time
-
-            print(
-                f"BITRIX BATCH REQUEST ERROR: "
-                f"commands={len(batch_commands)} | "
-                f"time={elapsed:.3f}s | "
-                f"error={e}"
-            )
-
-            raise
-
-    return results
+    return results, errors
 
 # =========================================================
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
