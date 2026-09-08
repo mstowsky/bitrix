@@ -42,7 +42,3 @@ def get_cny_rub_rate() -> Decimal:
 
         finally:
             browser.close()
-
-rate = get_cny_rub_rate()
-print("CNY/RUB:", rate)
-print("Тип:", type(rate))

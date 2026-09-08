@@ -618,11 +618,14 @@ def calculate_deal():
             )
 
             print("----------------------------------------")
-            print("Checking product:")
-            print("Row ID:", row_id)
-            print("Product ID:", product_id)
-            print("Product name:", product_name)
-            print("Quantity:", quantity_raw)
+            print(
+                f"Checking product: "
+                f"row_id={row_id} "
+                f"product_id={product_id} "
+                f"name={product_name!r} "
+                f"quantity={quantity_raw}",
+                flush=True
+            )
 
             # =================================================
             # Проверка row_id
