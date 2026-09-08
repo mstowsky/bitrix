@@ -896,11 +896,10 @@ def calculate_deal():
                     "price_cny": price_cny
                 }, 400
 
-            if product_price_cny_per_one <= 0:
+            if product_price_cny_per_one < 0:
                 print("VALIDATION ERROR:")
                 print(
-                    "Цена в юанях должна быть "
-                    "больше нуля"
+                    "Цена в юанях не может быть отрицательной"
                 )
                 print(
                     "Price CNY:",
@@ -910,15 +909,12 @@ def calculate_deal():
                 return {
                     "status": "ERROR",
                     "message": (
-                        "Цена в юанях должна быть "
-                        "больше нуля"
+                        "Цена в юанях не может быть отрицательной"
                     ),
                     "row_id": row_id,
                     "product_id": product_id,
                     "product_name": product_name,
-                    "price_cny": str(
-                        product_price_cny_per_one
-                    )
+                    "price_cny": str(product_price_cny_per_one)
                 }, 400
 
             # =================================================
