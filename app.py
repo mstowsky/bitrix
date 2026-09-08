@@ -10,7 +10,6 @@ from investingcom import get_cny_rub_rate
 from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
 
-
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
 
@@ -94,6 +93,7 @@ def bitrix_test():
 
 BITRIX_REQUEST_TIMEOUT = (3, 7)
 
+
 def bitrix_request(method, endpoint, **kwargs):
     """
     Выполняет запрос к Bitrix24, замеряет время выполнения
@@ -157,6 +157,7 @@ def bitrix_request(method, endpoint, **kwargs):
 
 BITRIX_BATCH_LIMIT = 50
 
+
 def bitrix_batch(commands):
     """
     Выполняет команды Bitrix24 через batch API.
@@ -195,7 +196,6 @@ def bitrix_batch(commands):
         data = response.json()
 
         if "error" in data:
-
             error_message = data.get(
                 "error_description",
                 data.get("error")
@@ -223,13 +223,13 @@ def bitrix_batch(commands):
 
     return results, errors
 
+
 # =========================================================
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
 @app.route("/calculate-deal", methods=["GET"])
 def calculate_deal():
-
     # =====================================================
     # 3.1.1. ПОЛУЧАЕМ ID СДЕЛКИ ИЗ URL
     # =====================================================
@@ -445,10 +445,10 @@ def calculate_deal():
         parent_products_cache = {}
 
         # =================================================
-        # 3.1.6.1. ПОЛУЧАЕМ ТОВАРЫ КАТАЛОГА BATCH-ЗАПРОСОМ
+        # 3.1.6.1. ПОЛУЧАЕМ ID ТОВАРОВ КАТАЛОГА
         # =================================================
 
-        product_ids = set()
+        catalog_product_ids = set()
 
         for product in products:
 
@@ -458,55 +458,64 @@ def calculate_deal():
                 continue
 
             try:
-
-                product_id_int = int(product_id)
+                catalog_product_ids.add(int(product_id))
 
             except (ValueError, TypeError):
-
                 continue
 
-            product_ids.add(product_id_int)
+        # =================================================
+        # 3.1.6.2. ПОЛУЧАЕМ ТОВАРЫ КАТАЛОГА BATCH
+        # =================================================
 
-        catalog_commands = {
-            f"product_{product_id}": (
+        catalog_batch_commands = [
+            (
+                f"product_{product_id}",
                 f"catalog.product.get?id={product_id}"
             )
-            for product_id in product_ids
-        }
+            for product_id in sorted(catalog_product_ids)
+        ]
 
-        if catalog_commands:
+        catalog_batch_results, catalog_batch_errors = (
+            bitrix_batch(catalog_batch_commands)
+        )
 
-            catalog_batch_results = bitrix_batch(
-                catalog_commands
-            )
+        catalog_product_errors = {}
 
-            for product_id in product_ids:
+        for product_id in catalog_product_ids:
 
-                catalog_result = catalog_batch_results.get(
-                    f"product_{product_id}"
+            command_key = f"product_{product_id}"
+
+            if command_key in catalog_batch_errors:
+
+                catalog_product_errors[product_id] = (
+                    catalog_batch_errors[command_key]
                 )
 
-                if not catalog_result:
-                    continue
+                catalog_products_cache[product_id] = {}
 
-                catalog_product = catalog_result.get(
-                    "product",
+            else:
+
+                catalog_result = catalog_batch_results.get(
+                    command_key,
                     {}
                 )
 
-                if catalog_product:
-
-                    catalog_products_cache[
-                        product_id
-                    ] = catalog_product
-
+                catalog_products_cache[product_id] = (
+                    catalog_result.get(
+                        "product",
+                        {}
+                    )
+                )
         # =================================================
-        # 3.1.6.2. СОБИРАЕМ PARENT ID
+        # 3.1.6.3. ПОЛУЧАЕМ ID РОДИТЕЛЬСКИХ ТОВАРОВ
         # =================================================
 
         parent_ids = set()
 
         for catalog_product in catalog_products_cache.values():
+
+            if not catalog_product:
+                continue
 
             parent_id_data = catalog_product.get(
                 "parentId"
@@ -522,54 +531,63 @@ def calculate_deal():
 
                 parent_id = parent_id_data
 
+            if not parent_id:
+                continue
+
+            try:
+
+                parent_id = int(parent_id)
+
+            except (ValueError, TypeError):
+
+                continue
+
             if parent_id:
-
-                try:
-
-                    parent_id = int(parent_id)
-
-                except (ValueError, TypeError):
-
-                    continue
-
                 parent_ids.add(parent_id)
 
         # =================================================
-        # 3.1.6.3. ПОЛУЧАЕМ РОДИТЕЛЬСКИЕ ТОВАРЫ BATCH-ЗАПРОСОМ
+        # 3.1.6.4. ПОЛУЧАЕМ РОДИТЕЛЬСКИЕ ТОВАРЫ BATCH
         # =================================================
 
-        parent_commands = {
-            f"parent_{parent_id}": (
+        parent_batch_commands = [
+            (
+                f"parent_{parent_id}",
                 f"catalog.product.get?id={parent_id}"
             )
-            for parent_id in parent_ids
-        }
+            for parent_id in sorted(parent_ids)
+        ]
 
-        if parent_commands:
+        parent_batch_results, parent_batch_errors = (
+            bitrix_batch(parent_batch_commands)
+        )
 
-            parent_batch_results = bitrix_batch(
-                parent_commands
-            )
+        parent_product_errors = {}
 
-            for parent_id in parent_ids:
+        for parent_id in parent_ids:
 
-                parent_result = parent_batch_results.get(
-                    f"parent_{parent_id}"
+            command_key = f"parent_{parent_id}"
+
+            if command_key in parent_batch_errors:
+
+                parent_product_errors[parent_id] = (
+                    parent_batch_errors[command_key]
                 )
 
-                if not parent_result:
-                    continue
+                parent_products_cache[parent_id] = {}
 
-                parent_product = parent_result.get(
-                    "product",
+            else:
+
+                parent_result = parent_batch_results.get(
+                    command_key,
                     {}
                 )
 
-                if parent_product:
-
-                    parent_products_cache[
-                        parent_id
-                    ] = parent_product
+                parent_products_cache[parent_id] = (
+                    parent_result.get(
+                        "product",
+                        {}
+                    )
+                )
 
         # =================================================
         # 3.1.7. ПРОВЕРЯЕМ ВСЕ ТОВАРЫ
@@ -713,554 +731,606 @@ def calculate_deal():
                     "quantity": str(product_quantity)
                 }, 400
 
-            # =================================================
-            # 3.1.8. ПОЛУЧАЕМ ТОВАР ИЗ КАТАЛОГА
-            # =================================================
+        # =================================================
+        # 3.1.8. ПОЛУЧАЕМ ТОВАР ИЗ КАТАЛОГА
+        # =================================================
 
-            product_id_int = int(product_id)
+        product_id_int = int(product_id)
 
-            if product_id_int in catalog_products_cache:
+        print(
+            "Catalog product loaded from batch:",
+            product_id_int
+        )
 
-                print(
-                    "Catalog product loaded from cache:",
-                    product_id_int
-                )
-
-                catalog_product = catalog_products_cache[
+        if product_id_int in catalog_product_errors:
+            print("VALIDATION ERROR:")
+            print("Ошибка получения товара из каталога")
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print(
+                "Bitrix error:",
+                catalog_product_errors[
                     product_id_int
                 ]
+            )
 
-            else:
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Ошибка получения "
+                    "товара из каталога"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "details": catalog_product_errors[
+                    product_id_int
+                ]
+            }, 400
+
+        catalog_product = catalog_products_cache.get(
+            product_id_int,
+            {}
+        )
+
+        if not catalog_product:
+            print("VALIDATION ERROR:")
+            print("Товар не найден в каталоге")
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Товар не найден "
+                    "в каталоге"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name
+            }, 404
+
+        # =================================================
+        # 3.1.9. ОПРЕДЕЛЯЕМ РОДИТЕЛЬСКИЙ ТОВАР
+        # =================================================
+
+        parent_id_data = catalog_product.get(
+            "parentId"
+        )
+
+        if isinstance(parent_id_data, dict):
+
+            parent_id = parent_id_data.get(
+                "value"
+            )
+
+        else:
+
+            parent_id = parent_id_data
+
+        print("Catalog product ID:", product_id)
+        print("Parent product ID:", parent_id)
+
+        # =================================================
+        # 3.1.10. ПОЛУЧАЕМ ТОВАР ДЛЯ ОПРЕДЕЛЕНИЯ ЦЕНЫ
+        # =================================================
+
+        if parent_id:
+
+            try:
+
+                parent_id = int(parent_id)
+
+            except (ValueError, TypeError):
 
                 print("VALIDATION ERROR:")
-                print("Товар не найден в каталоге")
+                print("Некорректный parentId")
                 print("Product ID:", product_id)
-                print("Product name:", product_name)
+                print("Parent ID:", parent_id)
 
                 return {
                     "status": "ERROR",
                     "message": (
-                        "Товар не найден "
-                        "в каталоге"
+                        "Некорректный parentId "
+                        "товара"
                     ),
                     "row_id": row_id,
                     "product_id": product_id,
-                    "product_name": product_name
-                }, 404
+                    "product_name": product_name,
+                    "parent_id": parent_id
+                }, 400
 
-            # =================================================
-            # 3.1.9. ОПРЕДЕЛЯЕМ РОДИТЕЛЬСКИЙ ТОВАР
-            # =================================================
-
-            parent_id_data = catalog_product.get(
-                "parentId"
+            print(
+                "Parent product loaded from batch:",
+                parent_id
             )
 
-            if isinstance(parent_id_data, dict):
-
-                parent_id = parent_id_data.get(
-                    "value"
+            if parent_id in parent_product_errors:
+                print("VALIDATION ERROR:")
+                print(
+                    "Ошибка получения "
+                    "родительского товара"
                 )
-
-            else:
-
-                parent_id = parent_id_data
-
-            print("Catalog product ID:", product_id)
-            print("Parent product ID:", parent_id)
-
-            # =================================================
-            # 3.1.10. ПОЛУЧАЕМ ТОВАР ДЛЯ ОПРЕДЕЛЕНИЯ ЦЕНЫ
-            # =================================================
-
-            if parent_id:
-
-                try:
-
-                    parent_id = int(parent_id)
-
-                except (ValueError, TypeError):
-
-                    print("VALIDATION ERROR:")
-                    print("Некорректный parentId")
-                    print("Product ID:", product_id)
-                    print("Parent ID:", parent_id)
-
-                    return {
-                        "status": "ERROR",
-                        "message": (
-                            "Некорректный parentId "
-                            "товара"
-                        ),
-                        "row_id": row_id,
-                        "product_id": product_id,
-                        "product_name": product_name,
-                        "parent_id": parent_id
-                    }, 400
-
-                if parent_id in parent_products_cache:
-
-                    print(
-                        "Parent product loaded from cache:",
-                        parent_id
-                    )
-
-                    price_product = parent_products_cache[
+                print("Product ID:", product_id)
+                print("Parent ID:", parent_id)
+                print(
+                    "Bitrix error:",
+                    parent_product_errors[
                         parent_id
                     ]
+                )
 
-                else:
+                return {
+                    "status": "ERROR",
+                    "message": (
+                        "Ошибка получения "
+                        "родительского товара"
+                    ),
+                    "row_id": row_id,
+                    "product_id": product_id,
+                    "product_name": product_name,
+                    "parent_product_id": parent_id,
+                    "details": parent_product_errors[
+                        parent_id
+                    ]
+                }, 400
 
-                    print("VALIDATION ERROR:")
-                    print(
-                        "Не удалось получить "
-                        "родительский товар"
-                    )
-                    print("Product ID:", product_id)
-                    print("Parent ID:", parent_id)
-
-                    return {
-                        "status": "ERROR",
-                        "message": (
-                            "Не удалось получить "
-                            "родительский товар"
-                        ),
-                        "row_id": row_id,
-                        "product_id": product_id,
-                        "product_name": product_name,
-                        "parent_product_id": parent_id
-                    }, 400
-
-                price_product_id = parent_id
-
-            else:
-
-                price_product = catalog_product
-                price_product_id = int(product_id)
+            price_product = parent_products_cache.get(
+                parent_id,
+                {}
+            )
 
             if not price_product:
                 print("VALIDATION ERROR:")
                 print(
                     "Не удалось получить "
-                    "товар для определения цены"
+                    "родительский товар"
                 )
+                print("Product ID:", product_id)
+                print("Parent ID:", parent_id)
 
                 return {
                     "status": "ERROR",
                     "message": (
                         "Не удалось получить "
-                        "товар для определения цены"
+                        "родительский товар"
                     ),
                     "row_id": row_id,
                     "product_id": product_id,
                     "product_name": product_name,
-                    "price_product_id": price_product_id
+                    "parent_product_id": parent_id
                 }, 400
 
-            # =================================================
-            # 3.1.11. ПОЛУЧАЕМ PROPERTY53
-            #
-            # "Цена в юанях"
-            # =================================================
+            price_product_id = parent_id
 
-            property_53 = price_product.get(
-                "property53"
-            )
+        else:
 
-            if property_53 is None:
-                print("========================================")
-                print("VALIDATION ERROR")
-                print(
-                    "Свойство 'Цена в юанях' "
-                    "отсутствует"
-                )
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print("Row ID:", row_id)
-                print(
-                    "Price product ID:",
-                    price_product_id
-                )
-                print("========================================")
+            price_product = catalog_product
+            price_product_id = int(product_id)
 
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Свойство 'Цена в юанях' "
-                        "не заполнено"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "price_property": 53,
-                    "price_property_name": "Цена в юанях"
-                }, 404
-
-            # =================================================
-            # 3.1.12. ИЗВЛЕКАЕМ VALUE PROPERTY53
-            # =================================================
-
-            if isinstance(property_53, dict):
-
-                price_cny = property_53.get(
-                    "value"
-                )
-
-            else:
-
-                price_cny = property_53
-
-            if (
-                    price_cny is None
-                    or price_cny == ""
-            ):
-                print("========================================")
-                print("VALIDATION ERROR")
-                print(
-                    "Значение свойства "
-                    "'Цена в юанях' пустое"
-                )
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print("Row ID:", row_id)
-                print(
-                    "Price product ID:",
-                    price_product_id
-                )
-                print("property53:", property_53)
-                print("========================================")
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Значение свойства "
-                        "'Цена в юанях' пустое"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "price_property": 53,
-                    "price_property_name": "Цена в юанях",
-                    "property53": property_53
-                }, 404
-
-            # =================================================
-            # 3.1.13. ПОЛУЧАЕМ PROPERTY57
-            #
-            # "Вес упаковки (кг)"
-            # =================================================
-
-            property_57 = price_product.get(
-                "property57"
-            )
-
-            if property_57 is None:
-                print("========================================")
-                print("VALIDATION ERROR")
-                print(
-                    "Свойство 'Вес упаковки (кг)' "
-                    "отсутствует"
-                )
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print("Row ID:", row_id)
-                print(
-                    "Price product ID:",
-                    price_product_id
-                )
-                print(
-                    "Weight property:",
-                    57
-                )
-                print("========================================")
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Свойство 'Вес упаковки (кг)' "
-                        "не заполнено"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "weight_property": 57,
-                    "weight_property_name": "Вес упаковки (кг)"
-                }, 404
-
-            # =================================================
-            # 3.1.14. ИЗВЛЕКАЕМ VALUE PROPERTY57
-            # =================================================
-
-            if isinstance(property_57, dict):
-
-                product_package_weight = (property_57.get("value"))
-
-            else:
-
-                product_package_weight = property_57
-
-            if (
-                    product_package_weight is None
-                    or product_package_weight == ""
-            ):
-                print("========================================")
-                print("VALIDATION ERROR")
-                print(
-                    "Значение свойства "
-                    "'Вес упаковки (кг)' пустое"
-                )
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print("Row ID:", row_id)
-                print(
-                    "Price product ID:",
-                    price_product_id
-                )
-                print(
-                    "property57:",
-                    property_57
-                )
-                print("========================================")
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Значение свойства "
-                        "'Вес упаковки (кг)' пустое"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "weight_property": 57,
-                    "weight_property_name": "Вес упаковки (кг)",
-                    "property57": property_57
-                }, 404
-
-            # =================================================
-            # 3.1.15. ПРЕОБРАЗУЕМ В DECIMAL
-            # =================================================
-
-            try:
-
-                product_package_weight = to_decimal(
-                    product_package_weight
-                )
-
-            except ValueError:
-
-                print("VALIDATION ERROR:")
-                print("Некорректный вес упаковки")
-                print("Weight:", product_package_weight)
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Вес упаковки "
-                        "не является числом"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "product_package_weight": str(
-                        product_package_weight
-                    )
-                }, 400
-
-            # =================================================
-            # 3.1.16. ПРЕОБРАЗУЕМ ЦЕНУ В DECIMAL
-            # =================================================
-
-            try:
-
-                product_price_cny_per_one = to_decimal(
-                    price_cny
-                )
-
-            except ValueError:
-
-                print("========================================")
-                print(
-                    "VALIDATION ERROR: "
-                    "Некорректная цена в юанях"
-                )
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print("Row ID:", row_id)
-                print(
-                    "Price product ID:",
-                    price_product_id
-                )
-                print("Price CNY:", price_cny)
-                print("property53:", property_53)
-                print("========================================")
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Значение свойства "
-                        "'Цена в юанях' "
-                        "не является числом"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "price_property": 53,
-                    "price_property_name": "Цена в юанях",
-                    "price_cny": price_cny
-                }, 400
-
-            if product_price_cny_per_one < 0:
-                print("VALIDATION ERROR:")
-                print(
-                    "Цена в юанях не может быть отрицательной"
-                )
-                print(
-                    "Price CNY:",
-                    product_price_cny_per_one
-                )
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Цена в юанях не может быть отрицательной"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_cny": str(product_price_cny_per_one)
-                }, 400
-
-            # =================================================
-            # 3.1.17. ПРОВЕРЯЕМ ПАРАМЕТРЫ ЛОГИСТИКИ
-            # =================================================
-
-            if cnyrub_rate <= 0:
-                print("VALIDATION ERROR:")
-                print("Курс CNY/RUB должен быть больше нуля")
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Курс CNY/RUB должен быть "
-                        "больше нуля"
-                    ),
-                    "cnyrub_rate": str(cnyrub_rate)
-                }, 400
-
-            # =================================================
-            # 3.1.18. РАСЧЁТ
-            # =================================================
-
-            print("----------------------------------------")
-            print("LOGISTICS CALCULATION")
-            print("Product:", product_name)
-            print("Quantity:", product_quantity)
-            print("Price CNY per one:", product_price_cny_per_one)
-            print("CNY/RUB rate:", cnyrub_rate)
-            print("Exchange percent:", exchange_percent)
-            print("Margin:", margin)
-            print("Shipment price RF:", shipment_price_rf)
-            print("payment_type =", payment_type, payment_type_names.get(payment_type))
-
-            # Количество товарных позиций
-            product_positions_count = len(products)
-
-            # Получаем общую стоимость
-            final_price = logistics_calculate(
-                product_quantity,
-                product_price_cny_per_one,
-                cnyrub_rate,
-                exchange_percent,
-                product_package_weight,
-                shipment_per_1kg_cny,
-                margin,
-                shipment_price_rf,
-                product_positions_count,
-                is_post_payment
-            )
-
-            # =================================================
-            # 3.1.19. ОБЩАЯ ЦЕНА И ЦЕНА ЗА ЕДИНИЦУ
-            # =================================================
-
-            final_price_total = final_price
-
-            final_price_per_one = (
-                final_price_total /
-                product_quantity
-            )
-
-            print("----------------------------------------")
-            print("CALCULATION RESULT BEFORE ROUNDING")
-            print("Product:", product_name)
+        if not price_product:
+            print("VALIDATION ERROR:")
             print(
-                "Quantity:",
-                product_quantity
-            )
-            print(
-                "Calculated final price TOTAL:",
-                final_price_total
-            )
-            print(
-                "Calculated final price PER ONE:",
-                final_price_per_one
-            )
-            print("----------------------------------------")
-
-            # =================================================
-            # 3.1.20. ФИНАЛЬНОЕ ОКРУГЛЕНИЕ
-            #
-            # Только здесь преобразуем цену в формат
-            # Битрикс (обычно 2 знака после запятой).
-            # =================================================
-
-            final_price_per_one_bitrix = (
-                decimal_to_bitrix_price(
-                    final_price_per_one
-                )
+                "Не удалось получить "
+                "товар для определения цены"
             )
 
-            print("----------------------------------------")
-            print("FINAL PRICE FOR BITRIX")
-            print(
-                "Product:",
-                product_name
-            )
-            print(
-                "Unrounded total:",
-                final_price_total
-            )
-            print(
-                "Unrounded per one:",
-                final_price_per_one
-            )
-            print(
-                "Rounded per one:",
-                final_price_per_one_bitrix
-            )
-            print("----------------------------------------")
-
-            # =================================================
-            # 3.1.22. СОХРАНЯЕМ ТОВАР
-            # =================================================
-
-            calculated_products.append({
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Не удалось получить "
+                    "товар для определения цены"
+                ),
                 "row_id": row_id,
                 "product_id": product_id,
                 "product_name": product_name,
-                "product_quantity": product_quantity,
-                "current_deal_price": current_deal_price,
-                "original_price": product_price_cny_per_one,
-                "final_price": final_price_total,
-                "final_price_per_one": final_price_per_one,
-                "final_price_per_one_bitrix": final_price_per_one_bitrix,
                 "price_product_id": price_product_id
-            })
+            }, 400
+
+        # =================================================
+        # 3.1.11. ПОЛУЧАЕМ PROPERTY53
+        #
+        # "Цена в юанях"
+        # =================================================
+
+        property_53 = price_product.get(
+            "property53"
+        )
+
+        if property_53 is None:
+            print("========================================")
+            print("VALIDATION ERROR")
+            print(
+                "Свойство 'Цена в юанях' "
+                "отсутствует"
+            )
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print("Row ID:", row_id)
+            print(
+                "Price product ID:",
+                price_product_id
+            )
+            print("========================================")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Свойство 'Цена в юанях' "
+                    "не заполнено"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_product_id": price_product_id,
+                "price_property": 53,
+                "price_property_name": "Цена в юанях"
+            }, 404
+
+        # =================================================
+        # 3.1.12. ИЗВЛЕКАЕМ VALUE PROPERTY53
+        # =================================================
+
+        if isinstance(property_53, dict):
+
+            price_cny = property_53.get(
+                "value"
+            )
+
+        else:
+
+            price_cny = property_53
+
+        if (
+                price_cny is None
+                or price_cny == ""
+        ):
+            print("========================================")
+            print("VALIDATION ERROR")
+            print(
+                "Значение свойства "
+                "'Цена в юанях' пустое"
+            )
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print("Row ID:", row_id)
+            print(
+                "Price product ID:",
+                price_product_id
+            )
+            print("property53:", property_53)
+            print("========================================")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Значение свойства "
+                    "'Цена в юанях' пустое"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_product_id": price_product_id,
+                "price_property": 53,
+                "price_property_name": "Цена в юанях",
+                "property53": property_53
+            }, 404
+
+        # =================================================
+        # 3.1.13. ПОЛУЧАЕМ PROPERTY57
+        #
+        # "Вес упаковки (кг)"
+        # =================================================
+
+        property_57 = price_product.get(
+            "property57"
+        )
+
+        if property_57 is None:
+            print("========================================")
+            print("VALIDATION ERROR")
+            print(
+                "Свойство 'Вес упаковки (кг)' "
+                "отсутствует"
+            )
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print("Row ID:", row_id)
+            print(
+                "Price product ID:",
+                price_product_id
+            )
+            print(
+                "Weight property:",
+                57
+            )
+            print("========================================")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Свойство 'Вес упаковки (кг)' "
+                    "не заполнено"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_product_id": price_product_id,
+                "weight_property": 57,
+                "weight_property_name": "Вес упаковки (кг)"
+            }, 404
+
+        # =================================================
+        # 3.1.14. ИЗВЛЕКАЕМ VALUE PROPERTY57
+        # =================================================
+
+        if isinstance(property_57, dict):
+
+            product_package_weight = (property_57.get("value"))
+
+        else:
+
+            product_package_weight = property_57
+
+        if (
+                product_package_weight is None
+                or product_package_weight == ""
+        ):
+            print("========================================")
+            print("VALIDATION ERROR")
+            print(
+                "Значение свойства "
+                "'Вес упаковки (кг)' пустое"
+            )
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print("Row ID:", row_id)
+            print(
+                "Price product ID:",
+                price_product_id
+            )
+            print(
+                "property57:",
+                property_57
+            )
+            print("========================================")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Значение свойства "
+                    "'Вес упаковки (кг)' пустое"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_product_id": price_product_id,
+                "weight_property": 57,
+                "weight_property_name": "Вес упаковки (кг)",
+                "property57": property_57
+            }, 404
+
+        # =================================================
+        # 3.1.15. ПРЕОБРАЗУЕМ В DECIMAL
+        # =================================================
+
+        try:
+
+            product_package_weight = to_decimal(
+                product_package_weight
+            )
+
+        except ValueError:
+
+            print("VALIDATION ERROR:")
+            print("Некорректный вес упаковки")
+            print("Weight:", product_package_weight)
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Вес упаковки "
+                    "не является числом"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "product_package_weight": str(
+                    product_package_weight
+                )
+            }, 400
+
+        # =================================================
+        # 3.1.16. ПРЕОБРАЗУЕМ ЦЕНУ В DECIMAL
+        # =================================================
+
+        try:
+
+            product_price_cny_per_one = to_decimal(
+                price_cny
+            )
+
+        except ValueError:
+
+            print("========================================")
+            print(
+                "VALIDATION ERROR: "
+                "Некорректная цена в юанях"
+            )
+            print("Product ID:", product_id)
+            print("Product name:", product_name)
+            print("Row ID:", row_id)
+            print(
+                "Price product ID:",
+                price_product_id
+            )
+            print("Price CNY:", price_cny)
+            print("property53:", property_53)
+            print("========================================")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Значение свойства "
+                    "'Цена в юанях' "
+                    "не является числом"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_product_id": price_product_id,
+                "price_property": 53,
+                "price_property_name": "Цена в юанях",
+                "price_cny": price_cny
+            }, 400
+
+        if product_price_cny_per_one < 0:
+            print("VALIDATION ERROR:")
+            print(
+                "Цена в юанях не может быть отрицательной"
+            )
+            print(
+                "Price CNY:",
+                product_price_cny_per_one
+            )
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Цена в юанях не может быть отрицательной"
+                ),
+                "row_id": row_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "price_cny": str(product_price_cny_per_one)
+            }, 400
+
+        # =================================================
+        # 3.1.17. ПРОВЕРЯЕМ ПАРАМЕТРЫ ЛОГИСТИКИ
+        # =================================================
+
+        if cnyrub_rate <= 0:
+            print("VALIDATION ERROR:")
+            print("Курс CNY/RUB должен быть больше нуля")
+
+            return {
+                "status": "ERROR",
+                "message": (
+                    "Курс CNY/RUB должен быть "
+                    "больше нуля"
+                ),
+                "cnyrub_rate": str(cnyrub_rate)
+            }, 400
+
+        # =================================================
+        # 3.1.18. РАСЧЁТ
+        # =================================================
+
+        print("----------------------------------------")
+        print("LOGISTICS CALCULATION")
+        print("Product:", product_name)
+        print("Quantity:", product_quantity)
+        print("Price CNY per one:", product_price_cny_per_one)
+        print("CNY/RUB rate:", cnyrub_rate)
+        print("Exchange percent:", exchange_percent)
+        print("Margin:", margin)
+        print("Shipment price RF:", shipment_price_rf)
+        print("payment_type =", payment_type, payment_type_names.get(payment_type))
+
+        # Количество товарных позиций
+        product_positions_count = len(products)
+
+        # Получаем общую стоимость
+        final_price = logistics_calculate(
+            product_quantity,
+            product_price_cny_per_one,
+            cnyrub_rate,
+            exchange_percent,
+            product_package_weight,
+            shipment_per_1kg_cny,
+            margin,
+            shipment_price_rf,
+            product_positions_count,
+            is_post_payment
+        )
+
+        # =================================================
+        # 3.1.19. ОБЩАЯ ЦЕНА И ЦЕНА ЗА ЕДИНИЦУ
+        # =================================================
+
+        final_price_total = final_price
+
+        final_price_per_one = (
+                final_price_total /
+                product_quantity
+        )
+
+        print("----------------------------------------")
+        print("CALCULATION RESULT BEFORE ROUNDING")
+        print("Product:", product_name)
+        print(
+            "Quantity:",
+            product_quantity
+        )
+        print(
+            "Calculated final price TOTAL:",
+            final_price_total
+        )
+        print(
+            "Calculated final price PER ONE:",
+            final_price_per_one
+        )
+        print("----------------------------------------")
+
+        # =================================================
+        # 3.1.20. ФИНАЛЬНОЕ ОКРУГЛЕНИЕ
+        #
+        # Только здесь преобразуем цену в формат
+        # Битрикс (обычно 2 знака после запятой).
+        # =================================================
+
+        final_price_per_one_bitrix = (
+            decimal_to_bitrix_price(
+                final_price_per_one
+            )
+        )
+
+        print("----------------------------------------")
+        print("FINAL PRICE FOR BITRIX")
+        print(
+            "Product:",
+            product_name
+        )
+        print(
+            "Unrounded total:",
+            final_price_total
+        )
+        print(
+            "Unrounded per one:",
+            final_price_per_one
+        )
+        print(
+            "Rounded per one:",
+            final_price_per_one_bitrix
+        )
+        print("----------------------------------------")
+
+        # =================================================
+        # 3.1.22. СОХРАНЯЕМ ТОВАР
+        # =================================================
+
+        calculated_products.append({
+            "row_id": row_id,
+            "product_id": product_id,
+            "product_name": product_name,
+            "product_quantity": product_quantity,
+            "current_deal_price": current_deal_price,
+            "original_price": product_price_cny_per_one,
+            "final_price": final_price_total,
+            "final_price_per_one": final_price_per_one,
+            "final_price_per_one_bitrix": final_price_per_one_bitrix,
+            "price_product_id": price_product_id
+        })
 
         # =================================================
         # 3.1.23. ВСЕ ТОВАРЫ ПРОШЛИ ВАЛИДАЦИЮ
@@ -1286,7 +1356,7 @@ def calculate_deal():
             # 3.2.1. ПОЛУЧАЕМ ЦЕНУ ДЛЯ ОБНОВЛЕНИЯ
             # =================================================
 
-            final_price_total = product["final_price" ]
+            final_price_total = product["final_price"]
             final_price_per_one = product["final_price_per_one"]
             final_price_per_one_bitrix = product["final_price_per_one_bitrix"]
 
@@ -1349,7 +1419,6 @@ def calculate_deal():
             # =================================================
 
             if "error" in update_data:
-
                 error_message = update_data.get(
                     "error_description",
                     update_data.get("error")
@@ -1387,7 +1456,7 @@ def calculate_deal():
                 print("Не удалось получить фактическую цену")
                 print("Product:", product["product_name"])
                 print("Row ID:", row_id)
-                print("Error:", str(e) )
+                print("Error:", str(e))
                 print("========================================")
 
                 update_error = {
@@ -1420,7 +1489,6 @@ def calculate_deal():
                         final_price_per_one_bitrix
                     )
             ):
-
                 print("========================================")
                 print("UPDATE VERIFICATION ERROR")
                 print(
@@ -1634,7 +1702,6 @@ def calculate_deal():
                 print(rollback_response.text)
 
                 if "error" in rollback_data:
-
                     rollback_error = (
                         rollback_data.get(
                             "error_description",
@@ -1728,7 +1795,6 @@ def calculate_deal():
                             old_price
                         )
                 ):
-
                     print(
                         "Rollback price "
                         "verification: ERROR"
@@ -1946,7 +2012,6 @@ def index():
 # =========================================================
 
 if __name__ == "__main__":
-
     port = int(
         os.environ.get(
             "PORT",
