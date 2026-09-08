@@ -5,6 +5,7 @@ import requests
 from flask import Flask, jsonify, request
 
 from helpers import decimal_to_bitrix_price, to_decimal
+from investingcom import get_cny_rub_rate
 from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
 
@@ -239,8 +240,9 @@ def calculate_deal():
 
         # -------------------------------------------------
         # Курс CNY/RUB (F)
+        # Получаем напрямую с сайта investing.com
         # -------------------------------------------------
-        cnyrub_rate = to_decimal(deal.get("UF_CRM_1787204740"))
+        cnyrub_rate = get_cny_rub_rate()
 
         # -------------------------------------------------
         # Затраты на перевод (H)
