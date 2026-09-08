@@ -92,7 +92,7 @@ def bitrix_test():
 # 3. РАСЧЁТ ЛОГИСТИКИ
 # =========================================================
 
-BITRIX_REQUEST_TIMEOUT = 10
+BITRIX_REQUEST_TIMEOUT = (3, 7)
 
 def bitrix_request(method, endpoint, **kwargs):
     """
@@ -135,7 +135,7 @@ def bitrix_request(method, endpoint, **kwargs):
         print(
             f"BITRIX TIMEOUT: "
             f"{method} {endpoint} | "
-            f"timeout={timeout}s | "
+            f"timeout={timeout} | "
             f"time={elapsed:.3f}s"
         )
 
@@ -603,58 +603,6 @@ def calculate_deal():
                     product_id_int
                 ] = catalog_product
 
-            if "error" in product_data:
-                print("VALIDATION ERROR:")
-                print("Ошибка получения товара из каталога")
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-                print(
-                    "Bitrix error:",
-                    product_data.get(
-                        "error_description",
-                        product_data.get("error")
-                    )
-                )
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Ошибка получения "
-                        "товара из каталога"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "details": product_data.get(
-                        "error_description",
-                        product_data.get("error")
-                    )
-                }, 400
-
-            catalog_product = product_data.get(
-                "result",
-                {}
-            ).get(
-                "product",
-                {}
-            )
-
-            if not catalog_product:
-                print("VALIDATION ERROR:")
-                print("Товар не найден в каталоге")
-                print("Product ID:", product_id)
-                print("Product name:", product_name)
-
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Товар не найден "
-                        "в каталоге"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name
-                }, 404
 
             # =================================================
             # 3.1.9. ОПРЕДЕЛЯЕМ РОДИТЕЛЬСКИЙ ТОВАР
