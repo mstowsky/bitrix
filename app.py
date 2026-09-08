@@ -1,4 +1,5 @@
 import os
+import time
 from decimal import InvalidOperation
 
 import requests
@@ -91,6 +92,68 @@ def bitrix_test():
 # 3. РАСЧЁТ ЛОГИСТИКИ
 # =========================================================
 
+BITRIX_REQUEST_TIMEOUT = 10
+
+def bitrix_request(method, endpoint, **kwargs):
+    """
+    Выполняет запрос к Bitrix24, замеряет время выполнения
+    и отдельно обрабатывает timeout.
+    """
+
+    url = BITRIX_WEBHOOK_URL + endpoint
+
+    timeout = kwargs.pop(
+        "timeout",
+        BITRIX_REQUEST_TIMEOUT
+    )
+
+    start_time = time.perf_counter()
+
+    try:
+        response = requests.request(
+            method,
+            url,
+            timeout=timeout,
+            **kwargs
+        )
+
+        elapsed = time.perf_counter() - start_time
+
+        print(
+            f"BITRIX REQUEST: "
+            f"{method} {endpoint} | "
+            f"status={response.status_code} | "
+            f"time={elapsed:.3f}s"
+        )
+
+        return response
+
+    except requests.Timeout as e:
+
+        elapsed = time.perf_counter() - start_time
+
+        print(
+            f"BITRIX TIMEOUT: "
+            f"{method} {endpoint} | "
+            f"timeout={timeout}s | "
+            f"time={elapsed:.3f}s"
+        )
+
+        raise
+
+    except requests.RequestException as e:
+
+        elapsed = time.perf_counter() - start_time
+
+        print(
+            f"BITRIX REQUEST ERROR: "
+            f"{method} {endpoint} | "
+            f"time={elapsed:.3f}s | "
+            f"error={e}"
+        )
+
+        raise
+
 # =========================================================
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
@@ -123,13 +186,12 @@ def calculate_deal():
         # 3.1.2. ПОЛУЧАЕМ ТОВАРЫ СДЕЛКИ
         # =================================================
 
-        products_response = requests.get(
-            BITRIX_WEBHOOK_URL
-            + "crm.deal.productrows.get.json",
+        products_response = bitrix_request(
+            "GET",
+            "crm.deal.productrows.get.json",
             params={
                 "id": deal_id
-            },
-            timeout=10
+            }
         )
 
         products_data = products_response.json()
@@ -173,13 +235,12 @@ def calculate_deal():
         # 3.1.3. ПОЛУЧАЕМ СДЕЛКУ
         # =================================================
 
-        deal_response = requests.get(
-            BITRIX_WEBHOOK_URL
-            + "crm.deal.get.json",
+        deal_response = bitrix_request(
+            "GET",
+            "crm.deal.get.json",
             params={
                 "id": deal_id
-            },
-            timeout=10
+            }
         )
 
         deal_data = deal_response.json()
@@ -303,6 +364,16 @@ def calculate_deal():
         # =================================================
 
         calculated_products = []
+
+        # Кэш товаров каталога.
+        # Позволяет не обращаться повторно к Bitrix,
+        # если один PRODUCT_ID встречается несколько раз.
+        catalog_products_cache = {}
+
+        # Кэш родительских товаров.
+        # Позволяет не обращаться повторно к Bitrix,
+        # если несколько товаров имеют одного parentId.
+        parent_products_cache = {}
 
         # =================================================
         # 3.1.7. ПРОВЕРЯЕМ ВСЕ ТОВАРЫ
@@ -450,16 +521,87 @@ def calculate_deal():
             # 3.1.8. ПОЛУЧАЕМ ТОВАР ИЗ КАТАЛОГА
             # =================================================
 
-            product_response = requests.post(
-                BITRIX_WEBHOOK_URL
-                + "catalog.product.get",
-                json={
-                    "id": int(product_id)
-                },
-                timeout=10
-            )
+            product_id_int = int(product_id)
 
-            product_data = product_response.json()
+            if product_id_int in catalog_products_cache:
+
+                print(
+                    "Catalog product loaded from cache:",
+                    product_id_int
+                )
+
+                catalog_product = catalog_products_cache[
+                    product_id_int
+                ]
+
+            else:
+
+                product_response = bitrix_request(
+                    "POST",
+                    "catalog.product.get",
+                    json={
+                        "id": product_id_int
+                    }
+                )
+
+                product_data = product_response.json()
+
+                if "error" in product_data:
+                    print("VALIDATION ERROR:")
+                    print("Ошибка получения товара из каталога")
+                    print("Product ID:", product_id)
+                    print("Product name:", product_name)
+                    print(
+                        "Bitrix error:",
+                        product_data.get(
+                            "error_description",
+                            product_data.get("error")
+                        )
+                    )
+
+                    return {
+                        "status": "ERROR",
+                        "message": (
+                            "Ошибка получения "
+                            "товара из каталога"
+                        ),
+                        "row_id": row_id,
+                        "product_id": product_id,
+                        "product_name": product_name,
+                        "details": product_data.get(
+                            "error_description",
+                            product_data.get("error")
+                        )
+                    }, 400
+
+                catalog_product = product_data.get(
+                    "result",
+                    {}
+                ).get(
+                    "product",
+                    {}
+                )
+
+                if not catalog_product:
+                    print("VALIDATION ERROR:")
+                    print("Товар не найден в каталоге")
+                    print("Product ID:", product_id)
+                    print("Product name:", product_name)
+
+                    return {
+                        "status": "ERROR",
+                        "message": (
+                            "Товар не найден "
+                            "в каталоге"
+                        ),
+                        "row_id": row_id,
+                        "product_id": product_id,
+                        "product_name": product_name
+                    }, 404
+
+                catalog_products_cache[
+                    product_id_int
+                ] = catalog_product
 
             if "error" in product_data:
                 print("VALIDATION ERROR:")
@@ -564,56 +706,93 @@ def calculate_deal():
                         "parent_id": parent_id
                     }, 400
 
-                parent_response = requests.post(
-                    BITRIX_WEBHOOK_URL
-                    + "catalog.product.get",
-                    json={
-                        "id": parent_id
-                    },
-                    timeout=10
-                )
+                if parent_id in parent_products_cache:
 
-                parent_data = parent_response.json()
-
-                if "error" in parent_data:
-                    print("VALIDATION ERROR:")
                     print(
-                        "Ошибка получения "
-                        "родительского товара"
-                    )
-                    print("Product ID:", product_id)
-                    print("Parent ID:", parent_id)
-                    print(
-                        "Bitrix error:",
-                        parent_data.get(
-                            "error_description",
-                            parent_data.get("error")
-                        )
+                        "Parent product loaded from cache:",
+                        parent_id
                     )
 
-                    return {
-                        "status": "ERROR",
-                        "message": (
+                    price_product = parent_products_cache[
+                        parent_id
+                    ]
+
+                else:
+
+                    parent_response = bitrix_request(
+                        "POST",
+                        "catalog.product.get",
+                        json={
+                            "id": parent_id
+                        }
+                    )
+
+                    parent_data = parent_response.json()
+
+                    if "error" in parent_data:
+                        print("VALIDATION ERROR:")
+                        print(
                             "Ошибка получения "
                             "родительского товара"
-                        ),
-                        "row_id": row_id,
-                        "product_id": product_id,
-                        "product_name": product_name,
-                        "parent_product_id": parent_id,
-                        "details": parent_data.get(
-                            "error_description",
-                            parent_data.get("error")
                         )
-                    }, 400
+                        print("Product ID:", product_id)
+                        print("Parent ID:", parent_id)
+                        print(
+                            "Bitrix error:",
+                            parent_data.get(
+                                "error_description",
+                                parent_data.get("error")
+                            )
+                        )
 
-                price_product = parent_data.get(
-                    "result",
-                    {}
-                ).get(
-                    "product",
-                    {}
-                )
+                        return {
+                            "status": "ERROR",
+                            "message": (
+                                "Ошибка получения "
+                                "родительского товара"
+                            ),
+                            "row_id": row_id,
+                            "product_id": product_id,
+                            "product_name": product_name,
+                            "parent_product_id": parent_id,
+                            "details": parent_data.get(
+                                "error_description",
+                                parent_data.get("error")
+                            )
+                        }, 400
+
+                    price_product = parent_data.get(
+                        "result",
+                        {}
+                    ).get(
+                        "product",
+                        {}
+                    )
+
+                    if not price_product:
+                        print("VALIDATION ERROR:")
+                        print(
+                            "Не удалось получить "
+                            "родительский товар"
+                        )
+                        print("Product ID:", product_id)
+                        print("Parent ID:", parent_id)
+
+                        return {
+                            "status": "ERROR",
+                            "message": (
+                                "Не удалось получить "
+                                "родительский товар"
+                            ),
+                            "row_id": row_id,
+                            "product_id": product_id,
+                            "product_name": product_name,
+                            "parent_product_id": parent_id
+                        }, 400
+
+                    parent_products_cache[
+                        parent_id
+                    ] = price_product
 
                 price_product_id = parent_id
 
@@ -1084,9 +1263,9 @@ def calculate_deal():
             print("Bitrix price per one:", final_price_per_one_bitrix)
 
             try:
-                update_response = requests.post(
-                    BITRIX_WEBHOOK_URL
-                    + "crm.item.productrow.update.json",
+                update_response = bitrix_request(
+                    "POST",
+                    "crm.item.productrow.update.json",
                     json={
                         "id": int(row_id),
                         "fields": {
@@ -1094,8 +1273,7 @@ def calculate_deal():
                                 final_price_per_one_bitrix
                             )
                         }
-                    },
-                    timeout=10
+                    }
                 )
 
                 update_data = update_response.json()
@@ -1402,16 +1580,15 @@ def calculate_deal():
 
             try:
 
-                rollback_response = requests.post(
-                    BITRIX_WEBHOOK_URL
-                    + "crm.item.productrow.update.json",
+                rollback_response = bitrix_request(
+                    "POST",
+                    "crm.item.productrow.update.json",
                     json={
                         "id": int(row_id),
                         "fields": {
                             "price": str(old_price)
                         }
-                    },
-                    timeout=10
+                    }
                 )
 
                 rollback_data = rollback_response.json()
