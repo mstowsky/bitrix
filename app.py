@@ -1352,212 +1352,337 @@ def calculate_deal():
         updated_products = []
         update_error = None
 
+        # =========================================================
+        # 3.2.1. ФОРМИРУЕМ BATCH-КОМАНДЫ
+        # =========================================================
+
+        update_commands = []
+
         for product in calculated_products:
             row_id = product["row_id"]
-
-            # =================================================
-            # 3.2.1. ПОЛУЧАЕМ ЦЕНУ ДЛЯ ОБНОВЛЕНИЯ
-            # =================================================
-
-            final_price_total = product["final_price"]
-            final_price_per_one = product["final_price_per_one"]
-            final_price_per_one_bitrix = product["final_price_per_one_bitrix"]
+            final_price_per_one_bitrix = (
+                product["final_price_per_one_bitrix"]
+            )
 
             print("----------------------------------------")
-            print("Updating product:")
+            print("Preparing product update:")
             print("Product:", product["product_name"])
             print("Row ID:", row_id)
             print("Quantity:", product["product_quantity"])
-            print("Unrounded total:", final_price_total)
-            print("Unrounded price per one:", final_price_per_one)
-            print("Bitrix price per one:", final_price_per_one_bitrix)
-
-            try:
-                update_response = bitrix_request(
-                    "POST",
-                    "crm.item.productrow.update.json",
-                    json={
-                        "id": int(row_id),
-                        "fields": {
-                            "price": str(
-                                final_price_per_one_bitrix
-                            )
-                        }
-                    }
-                )
-
-                update_data = update_response.json()
-
-                print("Update response:")
-                print(update_response.text)
-
-            except requests.RequestException as e:
-
-                print("UPDATE CONNECTION ERROR:")
-                print(str(e))
-
-                update_error = {
-                    "type": "connection",
-                    "message": str(e),
-                    "product": product
-                }
-
-                break
-
-            except ValueError as e:
-
-                print("UPDATE RESPONSE ERROR:")
-                print(str(e))
-
-                update_error = {
-                    "type": "response",
-                    "message": str(e),
-                    "product": product
-                }
-
-                break
-
-            # =================================================
-            # 3.2.2. ПРОВЕРЯЕМ ОШИБКУ БИТРИКС24
-            # =================================================
-
-            if "error" in update_data:
-                error_message = update_data.get(
-                    "error_description",
-                    update_data.get("error")
-                )
-
-                print("UPDATE ERROR:")
-                print(error_message)
-
-                update_error = {
-                    "type": "bitrix",
-                    "message": error_message,
-                    "product": product
-                }
-
-                break
-
-            # =================================================
-            # 3.2.3. ПРОВЕРЯЕМ ФАКТИЧЕСКУЮ ЦЕНУ
-            # =================================================
-
-            try:
-
-                actual_price = to_decimal(
-                    update_data["result"]["productRow"]["price"]
-                )
-
-            except (
-                    KeyError,
-                    TypeError,
-                    ValueError
-            ) as e:
-
-                print("========================================")
-                print("UPDATE VERIFICATION ERROR")
-                print("Не удалось получить фактическую цену")
-                print("Product:", product["product_name"])
-                print("Row ID:", row_id)
-                print("Error:", str(e))
-                print("========================================")
-
-                update_error = {
-                    "type": "verification",
-                    "message": (
-                        "Не удалось получить "
-                        "фактическую цену после обновления"
-                    ),
-                    "product": product
-                }
-
-                break
-
             print(
-                "Expected price per one:",
+                "Unrounded total:",
+                product["final_price"]
+            )
+            print(
+                "Unrounded price per one:",
+                product["final_price_per_one"]
+            )
+            print(
+                "Bitrix price per one:",
                 final_price_per_one_bitrix
             )
 
-            print(
-                "Actual price per one:",
-                actual_price
+            # =====================================================
+            # Команда для crm.item.productrow.update
+            #
+            # Формат:
+            # crm.item.productrow.update?
+            # id=ROW_ID&
+            # fields[price]=PRICE
+            # =====================================================
+
+            command_key = f"update_{row_id}"
+
+            command = (
+                "crm.item.productrow.update"
+                f"?id={int(row_id)}"
+                f"&fields[price]={final_price_per_one_bitrix}"
             )
 
-            if (
-                    decimal_to_bitrix_price(
-                        actual_price
-                    )
-                    !=
-                    decimal_to_bitrix_price(
-                        final_price_per_one_bitrix
-                    )
-            ):
-                print("========================================")
-                print("UPDATE VERIFICATION ERROR")
-                print(
-                    "Цена после обновления "
-                    "не совпадает"
+            update_commands.append(
+                (
+                    command_key,
+                    command
                 )
+            )
+
+        print("========================================")
+        print(
+            "Prepared batch update commands:",
+            len(update_commands)
+        )
+        print("========================================")
+
+        # =========================================================
+        # 3.2.2. ВЫПОЛНЯЕМ ОБНОВЛЕНИЕ ЧЕРЕЗ BATCH
+        # =========================================================
+
+        try:
+            update_batch_results, update_batch_errors = (
+                bitrix_batch(update_commands)
+            )
+
+        except requests.RequestException as e:
+            print("========================================")
+            print("UPDATE BATCH CONNECTION ERROR")
+            print(str(e))
+            print("========================================")
+
+            update_error = {
+                "type": "connection",
+                "message": str(e)
+            }
+
+        except ValueError as e:
+            print("========================================")
+            print("UPDATE BATCH RESPONSE ERROR")
+            print(str(e))
+            print("========================================")
+
+            update_error = {
+                "type": "response",
+                "message": str(e)
+            }
+
+        # =========================================================
+        # 3.2.3. ЕСЛИ BATCH ЗАВЕРШИЛСЯ БЕЗ КРИТИЧЕСКОЙ ОШИБКИ
+        # =========================================================
+
+        if not update_error:
+
+            for product in calculated_products:
+                row_id = product["row_id"]
+
+                final_price_per_one_bitrix = (
+                    product["final_price_per_one_bitrix"]
+                )
+
+                command_key = f"update_{row_id}"
+
+                print("----------------------------------------")
+                print("Processing batch result:")
+                print("Product:", product["product_name"])
+                print("Row ID:", row_id)
                 print(
                     "Expected price per one:",
                     final_price_per_one_bitrix
                 )
+
+                # =================================================
+                # 3.2.3.1. ПРОВЕРЯЕМ ОШИБКУ КОНКРЕТНОЙ КОМАНДЫ
+                # =================================================
+
+                if command_key in update_batch_errors:
+                    error_message = (
+                        update_batch_errors[command_key]
+                    )
+
+                    print("UPDATE ERROR:")
+                    print("Product:", product["product_name"])
+                    print("Row ID:", row_id)
+                    print("Error:", error_message)
+
+                    update_error = {
+                        "type": "bitrix",
+                        "message": error_message,
+                        "product": product
+                    }
+
+                    break
+
+                # =================================================
+                # 3.2.3.2. ПОЛУЧАЕМ РЕЗУЛЬТАТ КОНКРЕТНОЙ КОМАНДЫ
+                # =================================================
+
+                update_data = update_batch_results.get(
+                    command_key
+                )
+
+                if not update_data:
+                    print("========================================")
+                    print("UPDATE VERIFICATION ERROR")
+                    print("Отсутствует результат batch-команды")
+                    print("Product:", product["product_name"])
+                    print("Row ID:", row_id)
+                    print("Command key:", command_key)
+                    print("========================================")
+
+                    update_error = {
+                        "type": "verification",
+                        "message": (
+                            "Отсутствует результат "
+                            "batch-команды обновления"
+                        ),
+                        "product": product
+                    }
+
+                    break
+
+                print("Batch update response:")
+                print(update_data)
+
+                # =================================================
+                # 3.2.3.3. ПРОВЕРЯЕМ ФАКТИЧЕСКУЮ ЦЕНУ
+                # =================================================
+
+                try:
+                    actual_price = to_decimal(
+                        update_data["productRow"]["price"]
+                    )
+
+                except (
+                        KeyError,
+                        TypeError,
+                        ValueError
+                ) as e:
+
+                    print("========================================")
+                    print("UPDATE VERIFICATION ERROR")
+                    print(
+                        "Не удалось получить "
+                        "фактическую цену"
+                    )
+                    print(
+                        "Product:",
+                        product["product_name"]
+                    )
+                    print("Row ID:", row_id)
+                    print("Error:", str(e))
+                    print("========================================")
+
+                    update_error = {
+                        "type": "verification",
+                        "message": (
+                            "Не удалось получить "
+                            "фактическую цену после обновления"
+                        ),
+                        "product": product
+                    }
+
+                    break
+
+                print(
+                    "Expected price per one:",
+                    final_price_per_one_bitrix
+                )
+
                 print(
                     "Actual price per one:",
                     actual_price
                 )
-                print("========================================")
 
-                update_error = {
-                    "type": "verification",
-                    "message": (
-                        "Фактическая цена после "
-                        "обновления не совпадает "
-                        "с ожидаемой"
-                    ),
-                    "product": product,
-                    "expected_price": str(
+                # =================================================
+                # Сравниваем цены после одинакового округления
+                # =================================================
+
+                if (
+                        decimal_to_bitrix_price(
+                            actual_price
+                        )
+                        !=
+                        decimal_to_bitrix_price(
+                            final_price_per_one_bitrix
+                        )
+                ):
+                    print("========================================")
+                    print("UPDATE VERIFICATION ERROR")
+                    print(
+                        "Цена после обновления "
+                        "не совпадает"
+                    )
+                    print(
+                        "Expected price per one:",
                         final_price_per_one_bitrix
-                    ),
-                    "actual_price": str(
+                    )
+                    print(
+                        "Actual price per one:",
                         actual_price
                     )
-                }
+                    print("========================================")
 
-                break
+                    update_error = {
+                        "type": "verification",
+                        "message": (
+                            "Фактическая цена после "
+                            "обновления не совпадает "
+                            "с ожидаемой"
+                        ),
+                        "product": product,
+                        "expected_price": str(
+                            final_price_per_one_bitrix
+                        ),
+                        "actual_price": str(
+                            actual_price
+                        )
+                    }
 
-            print("Price verification: OK")
-            print("Update: OK")
+                    break
 
-            updated_products.append(product)
+                print("Price verification: OK")
+                print("Update: OK")
 
-            update_results.append({
-                **product,
-                "status": "OK",
+                # =================================================
+                # Сохраняем успешно обновлённый товар
+                # для возможного rollback
+                # =================================================
 
-                # Для JSON-ответа Decimal лучше
-                # преобразовать в строку.
-                "product_quantity": str(
-                    product["product_quantity"]
-                ),
-                "current_deal_price": str(
-                    product["current_deal_price"]
-                ),
-                "original_price": str(
-                    product["original_price"]
-                ),
-                "final_price": str(
-                    product["final_price"]
-                ),
-                "final_price_per_one": str(
-                    product["final_price_per_one"]
-                ),
-                "final_price_per_one_bitrix": str(
-                    product[
-                        "final_price_per_one_bitrix"
-                    ]
-                )
-            })
+                updated_products.append(product)
+
+                update_results.append({
+                    **product,
+                    "status": "OK",
+
+                    # Для JSON-ответа Decimal
+                    # преобразуем в строку.
+
+                    "product_quantity": str(
+                        product["product_quantity"]
+                    ),
+
+                    "current_deal_price": str(
+                        product["current_deal_price"]
+                    ),
+
+                    "original_price": str(
+                        product["original_price"]
+                    ),
+
+                    "final_price": str(
+                        product["final_price"]
+                    ),
+
+                    "final_price_per_one": str(
+                        product["final_price_per_one"]
+                    ),
+
+                    "final_price_per_one_bitrix": str(
+                        product[
+                            "final_price_per_one_bitrix"
+                        ]
+                    )
+                })
+
+        # =========================================================
+        # 3.2.4. ИНФОРМАЦИЯ ОБ ИТОГАХ ОБНОВЛЕНИЯ
+        # =========================================================
+
+        print("========================================")
+        print("PRICE UPDATE SUMMARY")
+        print(
+            "Successfully updated:",
+            len(updated_products)
+        )
+        print(
+            "Total products:",
+            len(calculated_products)
+        )
+
+        if update_error:
+            print("Update status: ERROR")
+        else:
+            print("Update status: OK")
+
+        print("========================================")
 
         # =========================================================
         # 3.3. ЕСЛИ ВСЕ ОБНОВЛЕНИЯ УСПЕШНЫ
