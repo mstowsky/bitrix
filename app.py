@@ -400,8 +400,8 @@ def calculate_deal():
         # 71 — Предоплата + постоплата
         # 75 — Постоплата 100%
 
-        payment_type = deal.get(
-            "UF_CRM_1759988165"
+        payment_type = str(
+            deal.get("UF_CRM_1759988165")
         )
 
         payment_type_names = {
@@ -1861,129 +1861,7 @@ def calculate_deal():
                 break
 
         # =========================================================
-        # 3.2.3. ОБРАБАТЫВАЕМ РЕЗУЛЬТАТЫ BATCH
-        #
-        # ВАЖНО:
-        # Фактическую цену после обновления НЕ ПРОВЕРЯЕМ.
-        # Rollback также НЕ выполняется.
-        # =========================================================
-
-        if not update_error:
-
-            for product in calculated_products:
-
-                row_id = product["row_id"]
-                command_key = f"update_{row_id}"
-
-                print("----------------------------------------")
-                print(
-                    "Processing batch result:"
-                )
-                print(
-                    "Product:",
-                    product["product_name"]
-                )
-                print(
-                    "Row ID:",
-                    row_id
-                )
-
-                # =================================================
-                # Проверяем ошибку конкретной batch-команды
-                # =================================================
-
-                if command_key in update_batch_errors:
-
-                    error_message = (
-                        update_batch_errors[
-                            command_key
-                        ]
-                    )
-
-                    print("UPDATE ERROR:")
-                    print(
-                        "Product:",
-                        product["product_name"]
-                    )
-                    print(
-                        "Row ID:",
-                        row_id
-                    )
-                    print(
-                        "Error:",
-                        error_message
-                    )
-
-                    update_error = {
-                        "type": "bitrix",
-                        "message": error_message,
-                        "product": product
-                    }
-
-                    break
-
-                # =================================================
-                # Цена не перечитывается и не проверяется.
-                #
-                # Сам факт отсутствия ошибки batch-команды
-                # считаем успешным обновлением.
-                # =================================================
-
-                update_data = (
-                    update_batch_results.get(
-                        command_key
-                    )
-                )
-
-                print(
-                    "Batch update response:",
-                    update_data
-                )
-
-                update_results.append({
-                    **product,
-                    "status": "OK",
-
-                    # Для JSON-ответа Decimal
-                    # преобразуем в строки.
-
-                    "product_quantity": str(
-                        product[
-                            "product_quantity"
-                        ]
-                    ),
-
-                    "original_price": str(
-                        product[
-                            "original_price"
-                        ]
-                    ),
-
-                    "final_price": str(
-                        product[
-                            "final_price"
-                        ]
-                    ),
-
-                    "final_price_per_one": str(
-                        product[
-                            "final_price_per_one"
-                        ]
-                    ),
-
-                    "final_price_per_one_bitrix": str(
-                        product[
-                            "final_price_per_one_bitrix"
-                        ]
-                    )
-                })
-
-                print(
-                    "Update: OK"
-                )
-
-        # =========================================================
-        # 3.2.4. ИНФОРМАЦИЯ ОБ ИТОГАХ ОБНОВЛЕНИЯ
+        # 3.2.3. ИНФОРМАЦИЯ ОБ ИТОГАХ ОБНОВЛЕНИЯ
         # =========================================================
 
         print("========================================")
