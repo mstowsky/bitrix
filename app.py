@@ -155,8 +155,7 @@ def bitrix_request(method, endpoint, **kwargs):
         raise
 
 
-BITRIX_BATCH_LIMIT = 50
-
+BITRIX_BATCH_LIMIT = 25
 
 def bitrix_batch(commands):
     """
@@ -169,8 +168,8 @@ def bitrix_batch(commands):
             ...
         ]
 
-    Bitrix24 позволяет максимум 50 команд
-    в одном batch-запросе.
+    Один batch-запрос содержит максимум 25 команд,
+    чтобы снизить вероятность timeout.
     """
 
     results = {}
@@ -184,14 +183,23 @@ def bitrix_batch(commands):
 
         chunk_commands = dict(chunk)
 
-        response = bitrix_request(
-            "POST",
-            "batch.json",
-            json={
-                "halt": 0,
-                "cmd": chunk_commands
-            }
-        )
+        try:
+
+            response = bitrix_request(
+                "POST",
+                "batch.json",
+                json={
+                    "halt": 0,
+                    "cmd": chunk_commands
+                },
+                timeout=(5, 60)
+            )
+
+        except requests.Timeout as e:
+
+            raise requests.Timeout(
+                f"Bitrix batch timeout: {e}"
+            ) from e
 
         data = response.json()
 
@@ -1422,7 +1430,20 @@ def calculate_deal():
                 bitrix_batch(update_commands)
             )
 
+        except requests.Timeout as e:
+
+            print("========================================")
+            print("UPDATE BATCH TIMEOUT")
+            print(str(e))
+            print("========================================")
+
+            update_error = {
+                "type": "timeout",
+                "message": str(e)
+            }
+
         except requests.RequestException as e:
+
             print("========================================")
             print("UPDATE BATCH CONNECTION ERROR")
             print(str(e))
@@ -1430,6 +1451,18 @@ def calculate_deal():
 
             update_error = {
                 "type": "connection",
+                "message": str(e)
+            }
+
+        except ValueError as e:
+
+            print("========================================")
+            print("UPDATE BATCH RESPONSE ERROR")
+            print(str(e))
+            print("========================================")
+
+            update_error = {
+                "type": "response",
                 "message": str(e)
             }
 
@@ -2056,15 +2089,10 @@ def calculate_deal():
         return {
             "status": "ERROR",
             "deal_id": deal_id,
-            "message": (
-                "Ошибка при обновлении товара. "
-                "Выполнен откат ранее "
-                "изменённых цен."
-            ),
+            "message": "Ошибка обновления товаров",
+            "details": update_error["message"],
             "update_error": {
-                "product_id": update_error["product"]["product_id"],
-                "product_name": update_error["product"]["product_name"],
-                "row_id": update_error["product"]["row_id"],
+                "type": update_error["type"],
                 "message": update_error["message"]
             },
             "rollback": rollback_results
