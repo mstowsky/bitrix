@@ -1,17 +1,18 @@
 import os
-import time
 from decimal import InvalidOperation
 
 import requests
 from flask import Flask, jsonify, request
 
-from helpers import decimal_to_bitrix_price, to_decimal
+from helpers import bitrix_batch, bitrix_request, decimal_to_bitrix_price, to_decimal
 from investingcom import get_cny_rub_rate
 from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
 
 BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
 BITRIX_CALCULATE_SECRET = os.environ["BITRIX_CALCULATE_SECRET"]
+
+UPDATE_BATCH_SIZE = 10
 
 app = Flask(__name__)
 
@@ -91,143 +92,10 @@ def bitrix_test():
 # 3. РАСЧЁТ ЛОГИСТИКИ
 # =========================================================
 
-BITRIX_REQUEST_TIMEOUT = (3, 7)
-BITRIX_BATCH_LIMIT = 25
-UPDATE_BATCH_SIZE = 10
-
-def bitrix_request(method, endpoint, **kwargs):
-    """
-    Выполняет запрос к Bitrix24, замеряет время выполнения
-    и отдельно обрабатывает timeout.
-    """
-
-    url = BITRIX_WEBHOOK_URL + endpoint
-
-    timeout = kwargs.pop(
-        "timeout",
-        BITRIX_REQUEST_TIMEOUT
-    )
-
-    start_time = time.perf_counter()
-
-    try:
-        response = requests.request(
-            method,
-            url,
-            timeout=timeout,
-            **kwargs
-        )
-
-        elapsed = time.perf_counter() - start_time
-
-        print(
-            f"BITRIX REQUEST: "
-            f"{method} {endpoint} | "
-            f"status={response.status_code} | "
-            f"time={elapsed:.3f}s"
-        )
-
-        return response
-
-    except requests.Timeout:
-
-        elapsed = time.perf_counter() - start_time
-
-        print(
-            f"BITRIX TIMEOUT: "
-            f"{method} {endpoint} | "
-            f"timeout={timeout} | "
-            f"time={elapsed:.3f}s"
-        )
-
-        raise
-
-    except requests.RequestException as e:
-
-        elapsed = time.perf_counter() - start_time
-
-        print(
-            f"BITRIX REQUEST ERROR: "
-            f"{method} {endpoint} | "
-            f"time={elapsed:.3f}s | "
-            f"error={e}"
-        )
-
-        raise
 
 
-def bitrix_batch(commands):
-    """
-    Выполняет команды Bitrix24 через batch API.
 
-    commands:
-        список кортежей:
-        [
-            ("command_key", "method?param=value"),
-            ...
-        ]
 
-    Один batch-запрос содержит максимум 25 команд.
-    """
-
-    results = {}
-    errors = {}
-
-    for start in range(0, len(commands), BITRIX_BATCH_LIMIT):
-
-        chunk = commands[
-            start:start + BITRIX_BATCH_LIMIT
-        ]
-
-        chunk_commands = dict(chunk)
-
-        try:
-
-            response = bitrix_request(
-                "POST",
-                "batch.json",
-                json={
-                    "halt": 0,
-                    "cmd": chunk_commands
-                },
-                timeout=(5, 60)
-            )
-
-        except requests.Timeout as e:
-
-            raise requests.Timeout(
-                f"Bitrix batch timeout: {e}"
-            ) from e
-
-        data = response.json()
-
-        if "error" in data:
-            error_message = data.get(
-                "error_description",
-                data.get("error")
-            )
-
-            raise ValueError(error_message)
-
-        result_data = data.get(
-            "result",
-            {}
-        )
-
-        chunk_results = result_data.get(
-            "result",
-            {}
-        )
-
-        chunk_errors = result_data.get(
-            "result_error",
-            {}
-        )
-
-        results.update(chunk_results)
-        errors.update(chunk_errors)
-
-    return results, errors
 
 
 # =========================================================
