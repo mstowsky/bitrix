@@ -93,7 +93,7 @@ def bitrix_test():
 
 BITRIX_REQUEST_TIMEOUT = (3, 7)
 BITRIX_BATCH_LIMIT = 25
-
+UPDATE_BATCH_SIZE = 10
 
 def bitrix_request(method, endpoint, **kwargs):
     """
@@ -1579,51 +1579,286 @@ def calculate_deal():
 
         # =========================================================
         # 3.2.2. ВЫПОЛНЯЕМ ОБНОВЛЕНИЕ ЧЕРЕЗ BATCH
+        #
+        # Обновляем товары небольшими пачками.
+        # Это уменьшает вероятность долгого выполнения
+        # одного большого batch-запроса.
         # =========================================================
 
-        try:
+        update_results = []
+        update_error = None
 
-            update_batch_results, update_batch_errors = (
-                bitrix_batch(
-                    update_commands
-                )
+        total_update_batches = (
+                                       len(update_commands) + UPDATE_BATCH_SIZE - 1
+                               ) // UPDATE_BATCH_SIZE
+
+        print("========================================")
+        print(
+            "Starting product updates:"
+        )
+        print(
+            "Total products:",
+            len(update_commands)
+        )
+        print(
+            "Batch size:",
+            UPDATE_BATCH_SIZE
+        )
+        print(
+            "Total update batches:",
+            total_update_batches
+        )
+        print("========================================")
+
+        for batch_number, start in enumerate(
+                range(
+                    0,
+                    len(update_commands),
+                    UPDATE_BATCH_SIZE
+                ),
+                start=1
+        ):
+
+            batch_commands = update_commands[
+                start:start + UPDATE_BATCH_SIZE
+            ]
+
+            print("========================================")
+            print(
+                f"UPDATE BATCH "
+                f"{batch_number}/{total_update_batches}"
             )
-
-        except requests.Timeout as e:
-
-            print("========================================")
-            print("UPDATE BATCH TIMEOUT")
-            print(str(e))
-            print("========================================")
-
-            update_error = {
-                "type": "timeout",
-                "message": str(e)
-            }
-
-        except requests.RequestException as e:
-
-            print("========================================")
-            print("UPDATE BATCH CONNECTION ERROR")
-            print(str(e))
+            print(
+                "Products in batch:",
+                len(batch_commands)
+            )
+            print(
+                "Product range:",
+                f"{start + 1}-{start + len(batch_commands)}"
+            )
             print("========================================")
 
-            update_error = {
-                "type": "connection",
-                "message": str(e)
-            }
+            try:
 
-        except ValueError as e:
+                batch_results, batch_errors = (
+                    bitrix_batch(
+                        batch_commands
+                    )
+                )
+
+            except requests.Timeout as e:
+
+                print("========================================")
+                print(
+                    f"UPDATE BATCH "
+                    f"{batch_number}/{total_update_batches} "
+                    f"TIMEOUT"
+                )
+                print(str(e))
+                print("========================================")
+
+                update_error = {
+                    "type": "timeout",
+                    "message": str(e),
+                    "batch_number": batch_number
+                }
+
+                break
+
+            except requests.RequestException as e:
+
+                print("========================================")
+                print(
+                    f"UPDATE BATCH "
+                    f"{batch_number}/{total_update_batches} "
+                    f"CONNECTION ERROR"
+                )
+                print(str(e))
+                print("========================================")
+
+                update_error = {
+                    "type": "connection",
+                    "message": str(e),
+                    "batch_number": batch_number
+                }
+
+                break
+
+            except ValueError as e:
+
+                print("========================================")
+                print(
+                    f"UPDATE BATCH "
+                    f"{batch_number}/{total_update_batches} "
+                    f"RESPONSE ERROR"
+                )
+                print(str(e))
+                print("========================================")
+
+                update_error = {
+                    "type": "response",
+                    "message": str(e),
+                    "batch_number": batch_number
+                }
+
+                break
+
+            # =====================================================
+            # Обрабатываем результаты текущей пачки
+            # =====================================================
+
+            batch_success_count = 0
+
+            for command_key, command in batch_commands:
+
+                print("----------------------------------------")
+                print(
+                    "Processing batch result:"
+                )
+                print(
+                    "Command:",
+                    command_key
+                )
+
+                # =================================================
+                # Ошибка конкретной команды
+                # =================================================
+
+                if command_key in batch_errors:
+                    error_message = (
+                        batch_errors[
+                            command_key
+                        ]
+                    )
+
+                    print("UPDATE ERROR:")
+                    print(
+                        "Command:",
+                        command_key
+                    )
+                    print(
+                        "Error:",
+                        error_message
+                    )
+
+                    # Находим соответствующий товар
+                    failed_product = next(
+                        (
+                            product
+                            for product in calculated_products
+                            if f"update_{product['row_id']}"
+                               == command_key
+                        ),
+                        None
+                    )
+
+                    update_error = {
+                        "type": "bitrix",
+                        "message": error_message,
+                        "product": failed_product,
+                        "batch_number": batch_number
+                    }
+
+                    break
+
+                # =================================================
+                # Команда выполнена успешно
+                # =================================================
+
+                update_data = batch_results.get(
+                    command_key
+                )
+
+                print(
+                    "Batch update response:",
+                    update_data
+                )
+
+                # Находим соответствующий товар
+                product = next(
+                    (
+                        product
+                        for product in calculated_products
+                        if f"update_{product['row_id']}"
+                           == command_key
+                    ),
+                    None
+                )
+
+                if product is None:
+                    print(
+                        "WARNING: Product not found "
+                        "for command:",
+                        command_key
+                    )
+
+                    continue
+
+                update_results.append({
+                    **product,
+                    "status": "OK",
+
+                    # Для JSON-ответа Decimal
+                    # преобразуем в строки.
+
+                    "product_quantity": str(
+                        product[
+                            "product_quantity"
+                        ]
+                    ),
+
+                    "original_price": str(
+                        product[
+                            "original_price"
+                        ]
+                    ),
+
+                    "final_price": str(
+                        product[
+                            "final_price"
+                        ]
+                    ),
+
+                    "final_price_per_one": str(
+                        product[
+                            "final_price_per_one"
+                        ]
+                    ),
+
+                    "final_price_per_one_bitrix": str(
+                        product[
+                            "final_price_per_one_bitrix"
+                        ]
+                    )
+                })
+
+                batch_success_count += 1
+
+                print(
+                    "Update: OK"
+                )
 
             print("========================================")
-            print("UPDATE BATCH RESPONSE ERROR")
-            print(str(e))
+            print(
+                f"UPDATE BATCH "
+                f"{batch_number}/{total_update_batches} "
+                f"FINISHED"
+            )
+            print(
+                "Successfully updated in batch:",
+                batch_success_count
+            )
+            print(
+                "Total successfully updated:",
+                len(update_results)
+            )
             print("========================================")
 
-            update_error = {
-                "type": "response",
-                "message": str(e)
-            }
+            # Если внутри batch была ошибка,
+            # прекращаем дальнейшие обновления.
+
+            if update_error:
+                break
 
         # =========================================================
         # 3.2.3. ОБРАБАТЫВАЕМ РЕЗУЛЬТАТЫ BATCH
