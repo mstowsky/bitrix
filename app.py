@@ -96,10 +96,26 @@ def bitrix_test():
 # 3.1. ПОЛУЧЕНИЕ И ВАЛИДАЦИЯ ДАННЫХ
 # =========================================================
 
-@app.route("/calculate-deal", methods=["GET"])
+@app.route("/calculate-deal", methods=["GET", "POST"])
 def calculate_deal():
 
+    # ---------------------------------------------------------
+    # Получаем ID сделки
+    #
+    # GET:
+    #   /calculate-deal?deal_id=2531
+    #
+    # POST от робота Битрикс:
+    #   document_id[2] = DEAL_2531
+    # ---------------------------------------------------------
+
     deal_id = request.args.get("deal_id")
+
+    if not deal_id:
+        document_id = request.form.get("document_id[2]")
+
+        if document_id:
+            deal_id = document_id.replace("DEAL_", "", 1)
 
     if not deal_id:
         print("ERROR: Не указан deal_id")
@@ -108,6 +124,9 @@ def calculate_deal():
             "status": "ERROR",
             "message": "Не указан deal_id"
         }, 400
+
+    print("Request method:", request.method)
+    print("Deal ID:", deal_id)
 
     try:
 
