@@ -55,7 +55,7 @@ def get_deal_custom_fields():
         print('-' * 100)
 
 def get_product_custom_field_id(
-        field_name: string
+        field_name: str
 ):
     """
     Получить название пользовательского поля и вывести его ID у сущности "Товар"
@@ -97,26 +97,7 @@ def get_product_custom_field_id(
             print("========================================")
 
 
-def bitrix_call(method, params=None):
-    """Выполнить REST-запрос к Bitrix24."""
-    url = f"{BITRIX_WEBHOOK_URL}{method}"
 
-    response = requests.post(
-        url,
-        json=params or {},
-        timeout=30
-    )
-
-    response.raise_for_status()
-
-    data = response.json()
-
-    if "error" in data:
-        raise RuntimeError(
-            f"Bitrix API error: {data.get('error')} - {data.get('error_description')}"
-        )
-
-    return data.get("result")
 
 def get_all_items(method, params):
     """
@@ -222,4 +203,7 @@ def get_company_drive_tree():
 
     return result
 
-# get_company_drive_tree()
+
+
+
+download_bitrix_file('31457', 'bitrix_file')

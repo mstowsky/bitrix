@@ -174,3 +174,24 @@ def bitrix_batch(commands):
         errors.update(chunk_errors)
 
     return results, errors
+
+def bitrix_call(method, params=None):
+    """Выполнить REST-запрос к Bitrix24."""
+    url = f"{BITRIX_WEBHOOK_URL}{method}"
+
+    response = requests.post(
+        url,
+        json=params or {},
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    data = response.json()
+
+    if "error" in data:
+        raise RuntimeError(
+            f"Bitrix API error: {data.get('error')} - {data.get('error_description')}"
+        )
+
+    return data.get("result")
