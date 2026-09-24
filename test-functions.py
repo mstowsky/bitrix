@@ -203,7 +203,4 @@ def get_company_drive_tree():
 
     return result
 
-
-
-
-download_bitrix_file('31457', 'bitrix_file')
+# get_deal_custom_fields()

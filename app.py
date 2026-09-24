@@ -307,6 +307,14 @@ def calculate_deal():
         parent_products_cache = {}
 
         # =================================================
+        # ФИНАНСОВЫЙ РЕЗЕРВ СДЕЛКИ
+        #
+        # Сумма margin_amount всех товарных позиций.
+        # =================================================
+
+        financial_reserve = to_decimal("0")
+
+        # =================================================
         # 2.1.5.1. ПОЛУЧАЕМ ID ТОВАРОВ КАТАЛОГА
         # =================================================
 
@@ -1189,7 +1197,7 @@ def calculate_deal():
             )
 
             # Получаем общую стоимость
-            final_price = logistics_calculate(
+            final_price, margin_amount = logistics_calculate(
                 product_quantity,
                 product_price_cny_per_one,
                 cnyrub_rate,
@@ -1200,6 +1208,19 @@ def calculate_deal():
                 shipment_price_rf,
                 product_positions_count,
                 is_post_payment
+            )
+
+            # =================================================
+            # ФИНАНСОВЫЙ РЕЗЕРВ
+            #
+            # Суммируем margin_amount всех товарных позиций.
+            # =================================================
+
+            financial_reserve += margin_amount
+
+            print(
+                "Financial reserve:",
+                financial_reserve
             )
 
             # =================================================
@@ -1220,6 +1241,7 @@ def calculate_deal():
                 " ".join([str("Quantity:"), str(product_quantity)]),
                 " ".join([str("Calculated final price TOTAL:"), str(final_price_total)]),
                 " ".join([str("Calculated final price PER ONE:"), str(final_price_per_one)]),
+                " ".join([str("Margin amount:"), str(margin_amount)]),
                 "----------------------------------------",
                 sep="\n"
             )
@@ -1260,6 +1282,7 @@ def calculate_deal():
                 "final_price_per_one_bitrix": (
                     final_price_per_one_bitrix
                 ),
+                "margin_amount": margin_amount,
                 "price_product_id": price_product_id
             })
 
@@ -1273,6 +1296,10 @@ def calculate_deal():
             " ".join([
                 str("All products passed validation:"),
                 str(len(calculated_products))
+            ]),
+            " ".join([
+                str("Financial reserve:"),
+                str(financial_reserve)
             ]),
             "========================================",
             sep="\n"
@@ -1577,6 +1604,12 @@ def calculate_deal():
                         product[
                             "final_price_per_one_bitrix"
                         ]
+                    ),
+
+                    "margin_amount": str(
+                        product[
+                            "margin_amount"
+                        ]
                     )
                 })
 
@@ -1624,6 +1657,10 @@ def calculate_deal():
                 str("Total products:"),
                 str(len(calculated_products))
             ]),
+            " ".join([
+                str("Financial reserve:"),
+                str(financial_reserve)
+            ]),
             sep="\n"
         )
 
@@ -1639,6 +1676,78 @@ def calculate_deal():
         print("========================================")
 
         # =========================================================
+        # 2.2.4. ЕСЛИ ВСЕ ОБНОВЛЕНИЯ УСПЕШНЫ
+        #
+        # Записываем финансовый резерв в сделку.
+        # =========================================================
+
+        if not update_error:
+
+            print(
+                "========================================",
+                "UPDATING FINANCIAL RESERVE",
+                " ".join([
+                    str("Deal ID:"),
+                    str(deal_id)
+                ]),
+                " ".join([
+                    str("Financial reserve:"),
+                    str(financial_reserve)
+                ]),
+                "========================================",
+                sep="\n"
+            )
+
+            reserve_update_response = bitrix_request(
+                "POST",
+                "crm.deal.update.json",
+                data={
+                    "id": deal_id,
+                    "fields": {
+                        "UF_CRM_1787204810": str(
+                            financial_reserve
+                        )
+                    }
+                }
+            )
+
+            reserve_update_data = (
+                reserve_update_response.json()
+            )
+
+            if "error" in reserve_update_data:
+
+                print(
+                    "========================================",
+                    "FINANCIAL RESERVE UPDATE ERROR",
+                    " ".join([
+                        str("Error:"),
+                        str(
+                            reserve_update_data.get(
+                                "error_description",
+                                reserve_update_data.get("error")
+                            )
+                        )
+                    ]),
+                    "========================================",
+                    sep="\n"
+                )
+
+                update_error = {
+                    "type": "bitrix_deal",
+                    "message": reserve_update_data.get(
+                        "error_description",
+                        reserve_update_data.get("error")
+                    )
+                }
+
+            else:
+
+                print(
+                    "Financial reserve update: OK"
+                )
+
+        # =========================================================
         # 2.3. ЕСЛИ ВСЕ ОБНОВЛЕНИЯ УСПЕШНЫ
         # =========================================================
 
@@ -1648,6 +1757,7 @@ def calculate_deal():
                 "========================================",
                 "CALCULATE DEAL: SUCCESS",
                 "All prices updated successfully",
+                "Financial reserve updated successfully",
                 "========================================",
                 sep="\n"
             )
@@ -1682,15 +1792,13 @@ def calculate_deal():
             # =================================================
 
             comment_text = (
-                "Сделка пересчитана роботом.\n"
+                "Сделка пересчитана роботом\n"
+                f"Форма оплаты: {payment_type_names.get(payment_type)}\n"
                 f"Курс CNY/RUB (F): {cnyrub_rate}\n"
-                f"Затраты на перевод (H): "
-                f"{exchange_percent}\n"
+                f"Затраты на перевод (H): {exchange_percent}\n"
                 f"Наценка (N): {margin}\n"
-                f"Стоимость доставки по РФ, руб: "
-                f"{shipment_price_rf}\n"
-                f"Форма оплаты: "
-                f"{payment_type_names.get(payment_type)}"
+                f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
+                f"Финансовый резерв: {financial_reserve}"
             )
 
             deal_comment_added = deal_add_comment(
@@ -1731,6 +1839,9 @@ def calculate_deal():
                     ),
                     "margin": str(
                         margin
+                    ),
+                    "financial_reserve": str(
+                        financial_reserve
                     )
                 },
 
@@ -1739,8 +1850,6 @@ def calculate_deal():
 
         # =========================================================
         # 2.4. ОШИБКА ОБНОВЛЕНИЯ
-        #
-        # ROLLBACK УДАЛЁН.
         # =========================================================
 
         print(

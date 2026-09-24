@@ -12,14 +12,14 @@ def logistics_calculate(
         shipment_price_rf: Decimal,
         product_positions_count: int,
         is_post_payment: bool = False
-) -> Decimal:
+):
     # =========================================================
     # Не просчитываем позицию, если у нее
     # указана нулевая цена от поставщика
     # (на случай "частичного" пересчета)
     # =========================================================
     if product_price_cny_per_one == 0:
-        return 0
+        return Decimal("0"), Decimal("0")
 
     # =========================================================
     # Столбец E
@@ -231,7 +231,7 @@ def logistics_calculate(
     # =========================================================
 
     if not is_post_payment:
-        return product_final_price
+        return product_final_price, margin_amount
 
     # =========================================================
     # ПОСТОПЛАТА
@@ -257,4 +257,4 @@ def logistics_calculate(
         credit_amount
     )
 
-    return product_final_price_post_payment
+    return product_final_price_post_payment, margin_amount
