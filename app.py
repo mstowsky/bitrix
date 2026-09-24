@@ -4,7 +4,7 @@ from decimal import InvalidOperation
 import requests
 from flask import Flask, jsonify, request
 
-from helpers import bitrix_batch, bitrix_request, decimal_to_bitrix_price, to_decimal
+from helpers import bitrix_batch, bitrix_request, decimal_to_bitrix_price, round_4, to_decimal
 from investingcom import get_cny_rub_rate
 from logistics import logistics_calculate
 from notifications import deal_add_comment, send_deal_calculated_success_notification
