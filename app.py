@@ -1796,7 +1796,7 @@ def calculate_deal():
                 f"Затраты на перевод (H): {exchange_percent}\n"
                 f"Наценка (N): {margin}\n"
                 f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
-                f"Финансовый резерв: {financial_reserve}"
+                f"Финансовый резерв: {round_4(financial_reserve)}"
             )
 
             deal_comment_added = deal_add_comment(
