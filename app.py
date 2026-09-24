@@ -307,12 +307,12 @@ def calculate_deal():
         parent_products_cache = {}
 
         # =================================================
-        # ФИНАНСОВЫЙ РЕЗЕРВ СДЕЛКИ
+        # ФИНАНСОВЫЙ РЕЗУЛЬТАТ СДЕЛКИ
         #
         # Сумма margin_amount всех товарных позиций.
         # =================================================
 
-        financial_reserve = to_decimal("0")
+        financial_result = to_decimal("0")
 
         # =================================================
         # 2.1.5.1. ПОЛУЧАЕМ ID ТОВАРОВ КАТАЛОГА
@@ -1211,16 +1211,16 @@ def calculate_deal():
             )
 
             # =================================================
-            # ФИНАНСОВЫЙ РЕЗЕРВ
+            # ФИНАНСОВЫЙ РЕЗУЛЬТАТ
             #
             # Суммируем margin_amount всех товарных позиций.
             # =================================================
 
-            financial_reserve += margin_amount
+            financial_result += margin_amount
 
             print(
                 "Financial reserve:",
-                financial_reserve
+                financial_result
             )
 
             # =================================================
@@ -1299,7 +1299,7 @@ def calculate_deal():
             ]),
             " ".join([
                 str("Financial reserve:"),
-                str(financial_reserve)
+                str(financial_result)
             ]),
             "========================================",
             sep="\n"
@@ -1659,7 +1659,7 @@ def calculate_deal():
             ]),
             " ".join([
                 str("Financial reserve:"),
-                str(financial_reserve)
+                str(financial_result)
             ]),
             sep="\n"
         )
@@ -1678,7 +1678,7 @@ def calculate_deal():
         # =========================================================
         # 2.2.4. ЕСЛИ ВСЕ ОБНОВЛЕНИЯ УСПЕШНЫ
         #
-        # Записываем финансовый резерв в сделку.
+        # Записываем финансовый результат в сделку.
         # =========================================================
 
         if not update_error:
@@ -1692,7 +1692,7 @@ def calculate_deal():
                 ]),
                 " ".join([
                     str("Financial reserve:"),
-                    str(financial_reserve)
+                    str(financial_result)
                 ]),
                 "========================================",
                 sep="\n"
@@ -1704,7 +1704,7 @@ def calculate_deal():
                 json={
                     "id": deal_id,
                     "fields": {
-                        "UF_CRM_1787204810": str(financial_reserve)
+                        "UF_CRM_1787204810": str(financial_result)
                     }
                 }
             )
@@ -1796,7 +1796,7 @@ def calculate_deal():
                 f"Затраты на перевод (H): {exchange_percent}\n"
                 f"Наценка (N): {margin}\n"
                 f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
-                f"Финансовый резерв: {round_4(financial_reserve)}"
+                f"Финансовый результат: {round_4(financial_result)}"
             )
 
             deal_comment_added = deal_add_comment(
@@ -1838,8 +1838,8 @@ def calculate_deal():
                     "margin": str(
                         margin
                     ),
-                    "financial_reserve": str(
-                        financial_reserve
+                    "financial_result": str(
+                        financial_result
                     )
                 },
 
