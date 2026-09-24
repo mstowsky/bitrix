@@ -1701,12 +1701,10 @@ def calculate_deal():
             reserve_update_response = bitrix_request(
                 "POST",
                 "crm.deal.update.json",
-                data={
+                json={
                     "id": deal_id,
                     "fields": {
-                        "UF_CRM_1787204810": str(
-                            financial_reserve
-                        )
+                        "UF_CRM_1787204810": str(financial_reserve)
                     }
                 }
             )
