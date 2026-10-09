@@ -1,5 +1,7 @@
 import requests
 
+from helpers import bitrix_call
+
 BITRIX_WEBHOOK_URL = 'https://promdelo.bitrix24.ru/rest/63/bpaxrlnugd1unezw/'
 
 def get_deal_custom_fields():
