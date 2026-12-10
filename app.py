@@ -17,6 +17,103 @@ UPDATE_BATCH_SIZE = 10
 app = Flask(__name__)
 
 
+def get_property_value(product_data, property_name):
+    """
+    Извлекает значение свойства товара Bitrix24.
+
+    Свойство может прийти как обычное значение
+    или как словарь с ключом value.
+    """
+
+    property_data_value = product_data.get(property_name)
+
+    if isinstance(property_data_value, dict):
+        return property_data_value.get("value")
+
+    return property_data_value
+
+
+def is_missing_or_zero_price(price_value):
+    """
+    Проверяет, нужно ли пропустить товар.
+
+    Пропускаем:
+    - отсутствующее значение;
+    - None;
+    - пустую строку;
+    - строку из пробелов;
+    - нулевую цену.
+
+    Некорректные и отрицательные значения
+    здесь не пропускаем — их проверит основной код.
+    """
+
+    if price_value is None:
+        return True
+
+    if (
+            isinstance(price_value, str)
+            and not price_value.strip()
+    ):
+        return True
+
+    try:
+        return to_decimal(price_value) == 0
+
+    except ValueError:
+        return False
+
+
+def get_price_product_from_cache(
+        product,
+        catalog_products_cache,
+        parent_products_cache
+):
+    """
+    Получает товар, из которого нужно читать property53.
+
+    Если товар является вариантом, цена берётся
+    из родительского товара.
+    """
+
+    product_id = product.get("PRODUCT_ID")
+
+    try:
+        product_id = int(product_id)
+
+    except (ValueError, TypeError):
+        return None
+
+    catalog_product = catalog_products_cache.get(
+        product_id,
+        {}
+    )
+
+    if not catalog_product:
+        return None
+
+    parent_id_data = catalog_product.get("parentId")
+
+    if isinstance(parent_id_data, dict):
+        parent_id = parent_id_data.get("value")
+    else:
+        parent_id = parent_id_data
+
+    if not parent_id:
+        return catalog_product
+
+    try:
+        parent_id = int(parent_id)
+
+    except (ValueError, TypeError):
+        return None
+
+    return parent_products_cache.get(
+        parent_id,
+        {}
+    )
+
+
 # =========================================================
 # 1. ТЕСТ
 # =========================================================
@@ -299,6 +396,7 @@ def calculate_deal():
         # =================================================
 
         calculated_products = []
+        skipped_products = []
 
         # Кэш товаров каталога
         catalog_products_cache = {}
@@ -496,6 +594,60 @@ def calculate_deal():
         # =================================================
         # 2.1.6. ПРОВЕРЯЕМ ВСЕ ТОВАРЫ
         # =================================================
+
+        # =================================================
+        # ОПРЕДЕЛЯЕМ КОЛИЧЕСТВО ТОВАРОВ ДЛЯ ПЕРЕСЧЁТА
+        #
+        # Учитываем только позиции:
+        # - с существующим property53;
+        # - с заполненной ценой;
+        # - с ценой, отличной от нуля.
+        #
+        # Именно на это количество будет делиться
+        # стоимость доставки по РФ.
+        # =================================================
+
+        eligible_product_positions_count = 0
+
+        for candidate_product in products:
+
+            candidate_price_product = (
+                get_price_product_from_cache(
+                    candidate_product,
+                    catalog_products_cache,
+                    parent_products_cache
+                )
+            )
+
+            if not candidate_price_product:
+                continue
+
+            candidate_price = get_property_value(
+                candidate_price_product,
+                "property53"
+            )
+
+            if is_missing_or_zero_price(candidate_price):
+                continue
+
+            eligible_product_positions_count += 1
+
+        print(
+            "========================================",
+            "PRODUCTS ELIGIBLE FOR CALCULATION",
+            " ".join([
+                str("Total deal positions:"),
+                str(len(products))
+            ]),
+            " ".join([
+                str("Positions to calculate:"),
+                str(eligible_product_positions_count)
+            ]),
+            "========================================",
+            sep="\n",
+            flush=True
+        )
+
 
         for product in products:
 
@@ -873,90 +1025,81 @@ def calculate_deal():
                     "price_product_id": price_product_id
                 }, 400
 
+
             # =================================================
             # 2.1.10. ПОЛУЧАЕМ PROPERTY53
             #
             # "Цена в юанях"
             # =================================================
 
-            property_53 = price_product.get(
+            property_53 = price_product.get("property53")
+
+            price_cny = get_property_value(
+                price_product,
                 "property53"
             )
 
-            if property_53 is None:
+            # =================================================
+            # ПРОПУСКАЕМ ТОВАРЫ БЕЗ ЦЕНЫ И С НУЛЕВОЙ ЦЕНОЙ
+            # =================================================
 
-                print(
-                    "========================================",
-                    "VALIDATION ERROR",
-                    "Свойство 'Цена в юанях' отсутствует",
-                    " ".join([str("Product ID:"), str(product_id)]),
-                    " ".join([str("Product name:"), str(product_name)]),
-                    " ".join([str("Row ID:"), str(row_id)]),
-                    " ".join([str("Price product ID:"), str(price_product_id)]),
-                    "========================================",
-                    sep="\n"
-                )
+            if is_missing_or_zero_price(price_cny):
 
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Свойство 'Цена в юанях' "
-                        "не заполнено"
-                    ),
+                if price_cny is None:
+                    skip_reason = (
+                        "Цена в юанях отсутствует"
+                    )
+
+                elif (
+                        isinstance(price_cny, str)
+                        and not price_cny.strip()
+                ):
+                    skip_reason = (
+                        "Цена в юанях не заполнена"
+                    )
+
+                else:
+                    skip_reason = (
+                        "Цена в юанях равна нулю"
+                    )
+
+                skipped_product = {
                     "row_id": row_id,
                     "product_id": product_id,
                     "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "price_property": 53,
-                    "price_property_name": "Цена в юанях"
-                }, 404
+                    "reason": skip_reason
+                }
 
-            # =================================================
-            # 2.1.11. ИЗВЛЕКАЕМ VALUE PROPERTY53
-            # =================================================
-
-            if isinstance(property_53, dict):
-
-                price_cny = property_53.get(
-                    "value"
+                skipped_products.append(
+                    skipped_product
                 )
-
-            else:
-
-                price_cny = property_53
-
-            if (
-                    price_cny is None
-                    or price_cny == ""
-            ):
 
                 print(
                     "========================================",
-                    "VALIDATION ERROR",
-                    "Значение свойства 'Цена в юанях' пустое",
-                    " ".join([str("Product ID:"), str(product_id)]),
-                    " ".join([str("Product name:"), str(product_name)]),
-                    " ".join([str("Row ID:"), str(row_id)]),
-                    " ".join([str("Price product ID:"), str(price_product_id)]),
-                    " ".join([str("property53:"), str(property_53)]),
+                    "PRODUCT SKIPPED",
+                    " ".join([
+                        str("Product:"),
+                        str(product_name)
+                    ]),
+                    " ".join([
+                        str("Row ID:"),
+                        str(row_id)
+                    ]),
+                    " ".join([
+                        str("Product ID:"),
+                        str(product_id)
+                    ]),
+                    " ".join([
+                        str("Reason:"),
+                        str(skip_reason)
+                    ]),
                     "========================================",
-                    sep="\n"
+                    sep="\n",
+                    flush=True
                 )
 
-                return {
-                    "status": "ERROR",
-                    "message": (
-                        "Значение свойства "
-                        "'Цена в юанях' пустое"
-                    ),
-                    "row_id": row_id,
-                    "product_id": product_id,
-                    "product_name": product_name,
-                    "price_product_id": price_product_id,
-                    "price_property": 53,
-                    "price_property_name": "Цена в юанях",
-                    "property53": property_53
-                }, 404
+                continue
+
 
             # =================================================
             # 2.1.12. ПОЛУЧАЕМ PROPERTY57
@@ -1191,9 +1334,10 @@ def calculate_deal():
                 sep="\n"
             )
 
-            # Количество товарных позиций
-            product_positions_count = len(
-                products
+            # Количество товарных позиций,
+            # реально участвующих в пересчёте.
+            product_positions_count = (
+                eligible_product_positions_count
             )
 
             # Получаем общую стоимость
@@ -1285,6 +1429,41 @@ def calculate_deal():
                 "margin_amount": margin_amount,
                 "price_product_id": price_product_id
             })
+
+
+        # =================================================
+        # ПРОВЕРКА: ЕСТЬ ЛИ ТОВАРЫ ДЛЯ ПЕРЕСЧЁТА
+        # =================================================
+
+        if not calculated_products:
+
+            print(
+                "========================================",
+                "CALCULATION STOPPED",
+                "No products available for calculation",
+                " ".join([
+                    str("Skipped products:"),
+                    str(len(skipped_products))
+                ]),
+                "Financial result was not updated",
+                "========================================",
+                sep="\n",
+                flush=True
+            )
+
+            return {
+                "status": "ERROR",
+                "deal_id": deal_id,
+                "message": (
+                    "Нет товарных позиций "
+                    "с заполненной ненулевой ценой. "
+                    "Пересчёт не выполнен."
+                ),
+                "total_products": len(products),
+                "calculated_products": 0,
+                "skipped_products": skipped_products
+            }, 400
+
 
         # =================================================
         # 2.1.21. ВСЕ ТОВАРЫ ПРОШЛИ ВАЛИДАЦИЮ
@@ -1789,15 +1968,24 @@ def calculate_deal():
             # Добавляем комментарий к сделке
             # =================================================
 
-            comment_text = (
-                "Сделка пересчитана роботом\n"
-                f"Форма оплаты: {payment_type_names.get(payment_type)}\n"
-                f"Курс CNY/RUB (F): {cnyrub_rate}\n"
-                f"Затраты на перевод (H): {exchange_percent}\n"
-                f"Наценка (N): {margin}\n"
-                f"Стоимость доставки по РФ, руб: {shipment_price_rf}\n"
+            comment_lines = [
+                "Сделка пересчитана роботом",
+                f"Форма оплаты: {payment_type_names.get(payment_type)}",
+                f"Курс CNY/RUB (F): {cnyrub_rate}",
+                f"Затраты на перевод (H): {exchange_percent}",
+                f"Наценка (N): {margin}",
+                f"Стоимость доставки по РФ, руб: {shipment_price_rf}",
+                f"Всего товарных позиций: {len(products)}",
+                f"Рассчитано товарных позиций: {len(calculated_products)}",
+                f"Пропущено товарных позиций: {len(skipped_products)}",
                 f"Финансовый результат: {round_4(financial_result)}"
-            )
+            ]
+
+            if skipped_products:
+                comment_lines.append("")
+                comment_lines.append(
+                    "Пропущенные товарные позиции:"
+                )
 
             deal_comment_added = deal_add_comment(
                 BITRIX_WEBHOOK_URL,
@@ -1843,7 +2031,11 @@ def calculate_deal():
                     )
                 },
 
-                "products": update_results
+                "products": update_results,
+                "skipped_products": skipped_products,
+                "total_products": len(products),
+                "calculated_products_count": len(calculated_products),
+                "skipped_products_count": len(skipped_products)
             }, 200
 
         # =========================================================

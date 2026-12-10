@@ -1,3 +1,4 @@
+
 from decimal import Decimal
 
 
@@ -14,16 +15,42 @@ def logistics_calculate(
         is_post_payment: bool = False
 ):
     # =========================================================
-    # Не просчитываем позицию, если у нее
-    # указана нулевая цена от поставщика
-    # (на случай "частичного" пересчета)
+    # ПРОВЕРКА ЦЕНЫ
+    #
+    # Позиции без цены, с пустой ценой или нулевой ценой
+    # не участвуют в расчёте.
     # =========================================================
+
+    if product_price_cny_per_one is None:
+        return Decimal("0"), Decimal("0")
+
+    if (
+            isinstance(product_price_cny_per_one, str)
+            and not product_price_cny_per_one.strip()
+    ):
+        return Decimal("0"), Decimal("0")
+
+    product_price_cny_per_one = Decimal(
+        str(product_price_cny_per_one)
+    )
+
     if product_price_cny_per_one == 0:
         return Decimal("0"), Decimal("0")
 
     # =========================================================
+    # ПРОВЕРКА КОЛИЧЕСТВА ПОЗИЦИЙ
+    # =========================================================
+
+    if product_positions_count <= 0:
+        raise ValueError(
+            "Количество рассчитываемых товарных позиций "
+            "должно быть больше нуля"
+        )
+
+    # =========================================================
     # Столбец E
     # =========================================================
+
     product_price_cny_total = (
         product_quantity *
         product_price_cny_per_one
@@ -32,6 +59,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец G
     # =========================================================
+
     product_source_price_rub = (
         product_price_cny_total *
         cnyrub_rate
@@ -40,6 +68,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец I
     # =========================================================
+
     product_price_rub_after_exchange = (
         product_source_price_rub /
         exchange_percent -
@@ -49,6 +78,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец K
     # =========================================================
+
     shipment_per_1kg_rub = (
         shipment_per_1kg_cny *
         cnyrub_rate
@@ -57,6 +87,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец L
     # =========================================================
+
     shipment_china_to_izhevsk = (
         shipment_per_1kg_rub *
         product_package_weight
@@ -65,6 +96,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец M
     # =========================================================
+
     purchase_amount_to_suppliers = (
         product_price_rub_after_exchange +
         product_source_price_rub +
@@ -74,6 +106,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец N
     # =========================================================
+
     margin_amount = (
         purchase_amount_to_suppliers *
         margin
@@ -82,6 +115,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец O
     # =========================================================
+
     product_prefinal_price = (
         purchase_amount_to_suppliers +
         margin_amount
@@ -90,6 +124,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец P
     # =========================================================
+
     nds_delta = (
         product_prefinal_price /
         Decimal("122") *
@@ -103,6 +138,7 @@ def logistics_calculate(
     # =========================================================
     # Столбец Q
     # =========================================================
+
     income_tax = Decimal("0.25")
 
     income_tax_amount = (
@@ -111,10 +147,10 @@ def logistics_calculate(
     )
 
     # =========================================================
-    # Стоимость доставки по РФ
+    # СТОИМОСТЬ ДОСТАВКИ ПО РФ
     #
-    # Доставка распределяется равномерно
-    # между всеми товарными позициями.
+    # Делим стоимость доставки только на те позиции,
+    # которые действительно участвуют в пересчёте.
     # =========================================================
 
     shipment_price_rf_per_position = (
@@ -221,6 +257,12 @@ def logistics_calculate(
     print(
         f"RF shipment PER POSITION: "
         f"{shipment_price_rf_per_position}",
+        flush=True
+    )
+
+    print(
+        f"Calculated product positions: "
+        f"{product_positions_count}",
         flush=True
     )
 
