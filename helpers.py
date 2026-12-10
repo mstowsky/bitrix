@@ -3,9 +3,39 @@ import requests
 import time
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-BITRIX_WEBHOOK_URL = os.environ["BITRIX_WEBHOOK_URL"]
+
+BITRIX_WEBHOOK_URL = os.environ.get(
+    "BITRIX_WEBHOOK_URL",
+    ""
+).strip()
+
+if not BITRIX_WEBHOOK_URL:
+    raise RuntimeError(
+        "Не задана переменная окружения BITRIX_WEBHOOK_URL"
+    )
+
+BITRIX_WEBHOOK_URL = (
+    BITRIX_WEBHOOK_URL.rstrip("/") + "/"
+)
+
 BITRIX_REQUEST_TIMEOUT = (3, 7)
 BITRIX_BATCH_LIMIT = 25
+
+
+def safe_error_message(error):
+    """
+    Удаляет URL вебхука из текста ошибки,
+    чтобы секрет не попадал в логи.
+    """
+
+    message = str(error)
+
+    message = message.replace(
+        BITRIX_WEBHOOK_URL,
+        "[BITRIX_WEBHOOK_URL]"
+    )
+
+    return message
 
 def to_decimal(value, default=Decimal("0")):
     """
@@ -88,6 +118,7 @@ def bitrix_request(method, endpoint, **kwargs):
 
         raise
 
+
     except requests.RequestException as e:
 
         elapsed = time.perf_counter() - start_time
@@ -96,7 +127,7 @@ def bitrix_request(method, endpoint, **kwargs):
             f"BITRIX REQUEST ERROR: "
             f"{method} {endpoint} | "
             f"time={elapsed:.3f}s | "
-            f"error={e}"
+            f"error={safe_error_message(e)}"
         )
 
         raise
@@ -177,10 +208,10 @@ def bitrix_batch(commands):
 
 def bitrix_call(method, params=None):
     """Выполнить REST-запрос к Bitrix24."""
-    url = f"{BITRIX_WEBHOOK_URL}{method}"
 
-    response = requests.post(
-        url,
+    response = bitrix_request(
+        "POST",
+        method,
         json=params or {},
         timeout=30
     )
@@ -191,7 +222,9 @@ def bitrix_call(method, params=None):
 
     if "error" in data:
         raise RuntimeError(
-            f"Bitrix API error: {data.get('error')} - {data.get('error_description')}"
+            f"Bitrix API error: "
+            f"{data.get('error')} - "
+            f"{data.get('error_description')}"
         )
 
     return data.get("result")
