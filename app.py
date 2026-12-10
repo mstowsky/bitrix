@@ -2001,6 +2001,8 @@ def calculate_deal():
                     "Пропущенные товарные позиции:",
                 )
 
+            comment_text = "\n".join(comment_lines)
+
             deal_comment_added = deal_add_comment(
                 deal_id,
                 comment_text,
