@@ -5,7 +5,6 @@ import requests
 from flask import Flask, jsonify, request
 
 from helpers import (
-    BITRIX_WEBHOOK_URL,
     bitrix_batch,
     bitrix_request,
     decimal_to_bitrix_price,

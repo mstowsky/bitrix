@@ -1,0 +1,28 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Logs
+*.log
+logs/
+
+# Local backups and downloaded files
+bitrix_disk_backup/
+downloads/
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
