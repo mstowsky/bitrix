@@ -1957,7 +1957,6 @@ def calculate_deal():
             # Отправляем уведомление
             notification_sent = (
                 send_deal_calculated_success_notification(
-                    BITRIX_WEBHOOK_URL,
                     deal_id,
                     deal.get(
                         "TITLE",
@@ -2003,7 +2002,6 @@ def calculate_deal():
                 )
 
             deal_comment_added = deal_add_comment(
-                BITRIX_WEBHOOK_URL,
                 deal_id,
                 comment_text,
             )

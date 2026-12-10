@@ -1,25 +1,20 @@
 import requests
 
-BITRIX_WEBHOOK_URL = 'https://promdelo.bitrix24.ru/rest/63/bpaxrlnugd1unezw/'
+from helpers import bitrix_request, safe_error_message
+
 
 # =========================================================
 # ОТПРАВИТЬ УСПЕШНОЕ УВЕДОМЛЕНИЕ
 # =========================================================
 
 def send_deal_calculated_success_notification(
-        bitrix_webhook_url: str,
         deal_id: int,
         deal_title: str,
         assigned_by_id: int
 ) -> bool:
     """
-        Отправляет уведомление об успешно обработанной сделке в Битрикс24.
-
-        :param bitrix_webhook_url: URL вебхука Битрикс24
-        :param deal_id: ID сделки
-        :param deal_title: Заголовок сделки
-        :param assigned_by_id: Ответственный у сделки - получатель уведомления
-        :return: True, если уведомление успешно отправлено, иначе False
+    Отправляет уведомление об успешно обработанной сделке
+    ответственному сотруднику в Битрикс24.
     """
 
     if not assigned_by_id:
@@ -35,9 +30,9 @@ def send_deal_calculated_success_notification(
         print("Recipient USER ID:", assigned_by_id)
         print("========================================")
 
-        notification_response = requests.post(
-            bitrix_webhook_url
-            + "im.notify.json",
+        response = bitrix_request(
+            "POST",
+            "im.notify.json",
             json={
                 "USER_ID": int(assigned_by_id),
                 "TYPE": "SYSTEM",
@@ -49,67 +44,59 @@ def send_deal_calculated_success_notification(
             timeout=10
         )
 
-        notification_response.raise_for_status()
+        response.raise_for_status()
 
-        notification_data = notification_response.json()
+        data = response.json()
 
-        print("Notification response:")
-        print(notification_response.text)
-
-        if "error" in notification_data:
+        if "error" in data:
             print("NOTIFICATION ERROR:")
-
             print(
-                notification_data.get(
-                    "error_description",
-                    notification_data.get("error")
+                safe_error_message(
+                    data.get(
+                        "error_description",
+                        data.get("error")
+                    )
                 )
             )
-
             return False
 
         print("NOTIFICATION: OK")
-        print(
-            "Notification ID:",
-            notification_data.get("result")
-        )
+        print("Notification ID:", data.get("result"))
 
         return True
 
     except requests.RequestException as e:
 
         print("NOTIFICATION CONNECTION ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
 
     except ValueError as e:
 
         print("NOTIFICATION RESPONSE ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
 
     except Exception as e:
 
         print("NOTIFICATION UNEXPECTED ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
 
 
+# =========================================================
+# ДОБАВИТЬ КОММЕНТАРИЙ В СДЕЛКУ
+# =========================================================
+
 def deal_add_comment(
-        bitrix_webhook_url: str,
         deal_id: int,
         comment_text: str
 ) -> bool:
     """
     Добавляет комментарий в таймлайн сделки Битрикс24.
-
-    :param bitrix_webhook_url: URL вебхука Битрикс24
-    :param deal_id: ID сделки
-    :param comment_text: Текст комментария
-    :return: True, если комментарий успешно добавлен, иначе False
     """
 
     try:
@@ -117,72 +104,59 @@ def deal_add_comment(
         print("========================================")
         print("Adding comment to deal timeline")
         print("Deal ID:", deal_id)
-        print("Comment:", comment_text)
         print("========================================")
 
-        url = (
-            bitrix_webhook_url
-            + "crm.timeline.comment.add.json"
-        )
-
-        payload = {
-            "fields": {
-                "ENTITY_ID": deal_id,
-                "ENTITY_TYPE": "deal",
-                "COMMENT": comment_text
-            }
-        }
-
-        response = requests.post(
-            url,
-            json=payload,
+        response = bitrix_request(
+            "POST",
+            "crm.timeline.comment.add.json",
+            json={
+                "fields": {
+                    "ENTITY_ID": deal_id,
+                    "ENTITY_TYPE": "deal",
+                    "COMMENT": comment_text
+                }
+            },
             timeout=30
         )
 
         response.raise_for_status()
 
-        result = response.json()
+        data = response.json()
 
-        print("Comment response:")
-        print(response.text)
-
-        if "error" in result:
+        if "error" in data:
             print("COMMENT ERROR:")
-
             print(
-                result.get(
-                    "error_description",
-                    result.get("error")
+                safe_error_message(
+                    data.get(
+                        "error_description",
+                        data.get("error")
+                    )
                 )
             )
-
             return False
 
         print("COMMENT: OK")
-        print(
-            "Comment ID:",
-            result.get("result")
-        )
+        print("Comment ID:", data.get("result"))
 
         return True
 
     except requests.RequestException as e:
 
         print("COMMENT CONNECTION ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
 
     except ValueError as e:
 
         print("COMMENT RESPONSE ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
 
     except Exception as e:
 
         print("COMMENT UNEXPECTED ERROR:")
-        print(str(e))
+        print(safe_error_message(e))
 
         return False
