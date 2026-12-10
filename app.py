@@ -431,6 +431,7 @@ def calculate_deal():
         # =================================================
 
         financial_result = to_decimal("0")
+        shipment_china_to_izhevsk_total = to_decimal("0")
 
         # =================================================
         # 2.1.5.1. ПОЛУЧАЕМ ID ТОВАРОВ КАТАЛОГА
@@ -1373,6 +1374,14 @@ def calculate_deal():
                 financial_result,
             )
 
+            shipment_china_to_izhevsk = (
+                shipment_per_1kg_cny *
+                cnyrub_rate *
+                product_package_weight
+            )
+
+            shipment_china_to_izhevsk_total += shipment_china_to_izhevsk
+
             # =================================================
             # 2.1.18. ОБЩАЯ ЦЕНА И ЦЕНА ЗА ЕДИНИЦУ
             # =================================================
@@ -1987,11 +1996,13 @@ def calculate_deal():
                 f"Курс CNY/RUB (F): {cnyrub_rate}",
                 f"Затраты на перевод (H): {exchange_percent}",
                 f"Наценка (N): {margin}",
-                f"Стоимость доставки по РФ, руб: {shipment_price_rf}",
+                f"Доставка по РФ, руб: {shipment_price_rf}",
+                f"Доставка из Китая в РФ, руб: {round_4(shipment_china_to_izhevsk_total)}",
+                f"Финансовый результат: {round_4(financial_result)}",
+                "",
                 f"Всего товарных позиций: {len(products)}",
                 f"Рассчитано товарных позиций: {len(calculated_products)}",
                 f"Пропущено товарных позиций: {len(skipped_products)}",
-                f"Финансовый результат: {round_4(financial_result)}",
             ]
 
             if skipped_products:
