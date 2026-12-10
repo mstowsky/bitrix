@@ -28,7 +28,6 @@ def download_bitrix_file(file_id, destination_folder):
 
     print(f"Файл: {file_name}")
     print(f"ID: {file_id}")
-    print(f"DOWNLOAD_URL: {download_url}")
 
     if not file_name:
         raise RuntimeError("Битрикс не вернул имя файла")

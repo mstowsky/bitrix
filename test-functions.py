@@ -1,70 +1,68 @@
-import requests
+from helpers import bitrix_call, bitrix_request
 
-from helpers import bitrix_call
-
-BITRIX_WEBHOOK_URL = 'https://promdelo.bitrix24.ru/rest/63/bpaxrlnugd1unezw/'
 
 def get_deal_custom_fields():
     """
     Получить и вывести список всех пользовательских полей у сущности "Сделка"
     """
-    url = f'{BITRIX_WEBHOOK_URL}crm.deal.userfield.list.json'
+    response = bitrix_request(
+        "GET",
+        "crm.deal.userfield.list.json",
+        params={
+            "filter[LANG]": "ru"
+        },
+        timeout=10
+    )
 
-    params = {
-        'filter[LANG]': 'ru'
-    }
-
-    response = requests.get(url, params=params, timeout=10)
     response.raise_for_status()
 
     data = response.json()
 
-    if 'error' in data:
-        print('Ошибка Bitrix24:')
-        print(data)
+    if "error" in data:
+        print("Ошибка Bitrix24:")
+        print(data.get("error_description", data.get("error")))
         return
 
-    fields = data.get('result', [])
+    fields = data.get("result", [])
 
-    print(f'Найдено пользовательских полей: {len(fields)}')
-    print('-' * 100)
+    print(f"Найдено пользовательских полей: {len(fields)}")
+    print("-" * 100)
 
     for field in fields:
-        code = field.get('FIELD_NAME', '')
+        code = field.get("FIELD_NAME", "")
 
-        if not code.startswith('UF_CRM_'):
+        if not code.startswith("UF_CRM_"):
             continue
 
-        name = field.get('EDIT_FORM_LABEL', '[без названия]')
-        field_type = field.get('USER_TYPE_ID', '')
+        name = field.get("EDIT_FORM_LABEL", "[без названия]")
+        field_type = field.get("USER_TYPE_ID", "")
 
-        print(f'Код:      {code}')
-        print(f'Название: {name}')
-        print(f'Тип:      {field_type}')
+        print(f"Код:      {code}")
+        print(f"Название: {name}")
+        print(f"Тип:      {field_type}")
 
-        # Если поле является списком
-        if field_type == 'enumeration':
-            list_values = field.get('LIST', [])
+        if field_type == "enumeration":
+            list_values = field.get("LIST", [])
 
-            print('Значения списка:')
+            print("Значения списка:")
 
             for item in list_values:
-                item_id = item.get('ID', '')
-                item_value = item.get('VALUE', '')
+                item_id = item.get("ID", "")
+                item_value = item.get("VALUE", "")
 
-                print(f'  ID: {item_id} — {item_value}')
+                print(f"  ID: {item_id} — {item_value}")
 
-        print('-' * 100)
+        print("-" * 100)
 
-def get_product_custom_field_id(
-        field_name: str
-):
+
+def get_product_custom_field_id(field_name: str):
     """
     Получить название пользовательского поля и вывести его ID у сущности "Товар"
     """
-    response = requests.post(
-        f"{BITRIX_WEBHOOK_URL}/catalog.productProperty.list",
-        json={
+
+    data = bitrix_call(
+        "catalog.productProperty.list",
+        {
             "select": [
                 "id",
                 "name",
@@ -78,12 +76,7 @@ def get_product_custom_field_id(
         }
     )
 
-    data = response.json()
-
-    print("BITRIX RESPONSE:")
-    print(data)
-
-    properties = data.get("result", {}).get("productProperties", [])
+    properties = data.get("productProperties", [])
 
     if not properties:
         print(f'Поле "{field_name}" не найдено.')
@@ -97,8 +90,6 @@ def get_product_custom_field_id(
             print(f"IBlock ID:      {prop.get('iblockId')}")
             print(f"Поле API:       property{prop.get('id')}")
             print("========================================")
-
-
 
 
 def get_all_items(method, params):
